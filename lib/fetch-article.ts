@@ -32,6 +32,11 @@ export async function assertPublicHttpUrl(raw: string): Promise<URL> {
   return url
 }
 
+export async function fetchPageHtml(rawUrl: string): Promise<string> {
+  const url = await assertPublicHttpUrl(rawUrl)
+  return fetchHtml(url, 0)
+}
+
 export async function fetchArticle(rawUrl: string): Promise<{ title: string; text: string; url: string }> {
   const url = await assertPublicHttpUrl(rawUrl)
   const html = await fetchHtml(url, 0)
@@ -74,6 +79,37 @@ export function articleTextFromHtml(html: string): { title: string; text: string
   const root = $("article").text() || $("main").text() || $("body").text()
   const text = root.replace(/\s+/g, " ").trim().slice(0, 12_000)
   return { title: title.slice(0, 180), text }
+}
+
+/** Main copy only: drop nav, related modules, and footer chrome. Capped for a prompt. */
+export function extractMainText(html: string, maxChars = 1500): string {
+  const $ = cheerio.load(html)
+  $("script, style, noscript, nav, footer, header, svg, form, iframe, aside").remove()
+  $("[role=navigation], [role=contentinfo], [role=banner]").remove()
+  $("*").each((_, el) => {
+    const node = $(el)
+    const marker = `${node.attr("class") ?? ""} ${node.attr("id") ?? ""}`
+    if (/related|newsletter|share|footer|nav|cookie|subscribe/i.test(marker)) node.remove()
+  })
+  const root = $("article").first().length ? $("article").first() : $("main").first().length ? $("main").first() : $("body")
+  const parts: string[] = []
+  root.find("p, li, blockquote").each((_, el) => {
+    const text = $(el).text().replace(/\s+/g, " ").trim()
+    if (text.length < 40 || isChrome(text)) return
+    parts.push(text)
+  })
+  const joined = parts.join(" ") || root.text().replace(/\s+/g, " ").trim()
+  const cleaned = joined
+    .split(/(?<=[.!?])\s+/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.length >= 40 && !isChrome(sentence))
+    .join(" ")
+  return (cleaned || joined).slice(0, maxChars).trim()
+}
+
+function isChrome(text: string): boolean {
+  if (/^\d{1,2}\s+\S/.test(text)) return true
+  return /related articles|view more|subscribe|cookie|sign up|share this|all rights reserved|read more|newsletter/i.test(text)
 }
 
 function isPrivateIp(ip: string): boolean {

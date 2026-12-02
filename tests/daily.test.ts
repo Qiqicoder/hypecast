@@ -7,7 +7,9 @@ import { renderToStaticMarkup } from "react-dom/server"
 import test from "node:test"
 import { DailyHome } from "../components/daily-home"
 import { POST } from "../app/api/admin/daily/route"
-import { composeDailyScript, dailyOgTitle, wordCount } from "../lib/daily/script"
+import { generateDailyScript } from "../lib/daily/generate"
+import { dailyOgTitle, wordCount } from "../lib/daily/script"
+import { extractMainText } from "../lib/fetch-article"
 import { processDailyEpisode } from "../lib/daily/publish"
 import { getDailyByDate } from "../lib/daily/store"
 import { synthesizeGeminiEpisodeBudget } from "../lib/tts/gemini"
@@ -46,7 +48,7 @@ const stories = [
 ]
 
 test("daily script, publish, caps, and the homepage card", async () => {
-  const composed = composeDailyScript(
+  const composed = await generateDailyScript(
     [
       {
         title: stories[1]!.title,
@@ -79,9 +81,12 @@ test("daily script, publish, caps, and the homepage card", async () => {
   )
   assert.ok(composed.title.length <= 60)
   assert.equal(composed.title.includes("2026"), false)
-  assert.match(composed.subtitle, /HypeCast Daily · December 2, 2026/)
+  assert.match(composed.subtitle, /HypeCast Daily · Dec 2, 2026 · 2 stories/)
   assert.match(dailyOgTitle(composed.title, "2026-12-02"), /— HypeCast Daily, Dec 2/)
-  assert.ok(wordCount(composed.script) <= 1200)
+  assert.ok(wordCount(composed.script) <= 800)
+  assert.equal(composed.script.lines[0]?.speaker, "mira")
+  assert.equal(composed.script.lines[1]?.speaker, "ren")
+  assert.equal(composed.script.lines.some((line) => /there are \d+ stories|today's lead is|13,168 likes/i.test(line.text)), false)
   assert.equal(composed.script.lines.at(-1)?.text, "Reply @HypeCastAI under any thread.")
   assert.deepEqual(
     composed.chapters.map((chapter) => chapter.label),
@@ -165,6 +170,98 @@ test("daily speech starts as one call and stops at four", async () => {
   assert.ok(calls >= 2 && calls <= 4)
   assert.ok(audio.length > 40)
 })
+
+test("page chrome is stripped before it can reach the model", () => {
+  const text = extractMainText(
+    `<html><body><nav>01 How are Claude users doing?</nav><article><p>${"Claude users who reflect on hard conversations report a small lift in how they feel afterward. ".repeat(3)}</p><aside class="related">Related articles Introducing a way to reflect on chats. View more</aside></article></body></html>`,
+  )
+  assert.match(text, /Claude users who reflect/)
+  assert.equal(/related articles|view more|01 How are/i.test(text), false)
+  assert.ok(text.length <= 1500)
+})
+
+test("a bad Gemini draft is rejected and the retry is kept", async () => {
+  const dots = "https://openai.com/index/bringing-dots-to-more-people-in-chatgpt/"
+  const weights = "https://example.com/weights"
+  let calls = 0
+  const fetchImpl = async (input: string) => {
+    calls += 1
+    assert.match(String(input), /gemini-3\.5-flash-lite:generateContent/)
+    const body = calls === 1 ? badDraft(dots) : goodDraft(dots, weights)
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(body) }] } }] }), { status: 200 })
+  }
+  const episode = await generateDailyScript(
+    [
+      {
+        title: "Amazon ships open weights",
+        summary: "The weights are public.",
+        debate: "",
+        whyToday: "The weights are public.",
+        pro: "Anyone can check the model.",
+        con: "Open weights are not an open eval.",
+        engagement: "X 13,168 likes",
+        storyScore: 74,
+        debateWorthiness: 88,
+        estMinutes: 1.5,
+        urls: [weights],
+      },
+      {
+        title: "OpenAI brings Dots to ChatGPT Plus worldwide",
+        summary: "Plus rollout this morning.",
+        debate: "",
+        whyToday: "Plus rollout this morning.",
+        pro: "A default-on assistant can finish work before you ask.",
+        con: "Enabled by default is the permission fight.",
+        engagement: "",
+        storyScore: 80.6,
+        debateWorthiness: 70,
+        estMinutes: 1.5,
+        urls: [dots],
+      },
+    ],
+    "2026-12-02",
+    { fetchImpl: fetchImpl as typeof fetch, skipFetch: true },
+  )
+  assert.equal(calls, 2)
+  assert.ok(episode.title.length <= 60)
+  assert.equal(episode.title.endsWith("…"), false)
+  assert.match(episode.subtitle, /HypeCast Daily · Dec 2, 2026 · 2 stories/)
+  assert.equal(episode.script.lines.at(-1)?.text, "Reply @HypeCastAI under any thread.")
+  assert.ok(wordCount(episode.script) >= 500 && wordCount(episode.script) <= 700)
+  assert.equal(episode.script.lines.every((line) => line.sourceUrl === dots || line.sourceUrl === weights), true)
+  assert.equal(/there are \d+ stories|today's lead is/i.test(episode.script.lines.map((line) => line.text).join(" ")), false)
+})
+
+function badDraft(url: string) {
+  return {
+    title: "Today's lead is Anthropic studies how Claude use tracks wellbeing, Dots to…",
+    lines: [
+      { speaker: "mira", text: "Today's lead is Anthropic studies how Claude use tracks wellbeing.", sourceUrl: url, chapter: "open" },
+      { speaker: "mira", text: "There are 4 stories today.", sourceUrl: url, chapter: "open" },
+      { speaker: "ren", text: "1,352 likes in about five hours.", sourceUrl: url, chapter: "open" },
+    ],
+  }
+}
+
+function goodDraft(dots: string, weights: string) {
+  const line = (speaker: "mira" | "ren", text: string, sourceUrl: string, chapter: string) => ({ speaker, text, sourceUrl, chapter })
+  const words = (count: number) => Array.from({ length: count }, () => "word").join(" ")
+  const lines = [
+    line("mira", words(20), weights, "open"),
+    line("ren", words(20), weights, "open"),
+    line("mira", words(12), weights, "open"),
+  ]
+  for (let i = 0; i < 6; i += 1) {
+    lines.push(line(i % 2 === 0 ? "mira" : "ren", words(34), weights, "story-0"))
+  }
+  for (let i = 0; i < 6; i += 1) {
+    lines.push(line(i % 2 === 0 ? "mira" : "ren", words(34), dots, "story-1"))
+  }
+  lines.push(line("mira", words(20), weights, "connect"))
+  lines.push(line("ren", words(20), weights, "connect"))
+  lines.push(line("mira", "Reply @HypeCastAI under any thread.", weights, "outro"))
+  return { title: "Open weights and always-on assistants", lines }
+}
 
 function post(body: unknown) {
   return POST(
