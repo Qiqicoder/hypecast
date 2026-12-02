@@ -38,7 +38,14 @@ export function parseScript(raw: string, language: Language): Script {
     const speaker = normalizeSpeaker(entry.speaker)
     const text = typeof entry.text === "string" ? entry.text.trim() : ""
     if (!speaker || !text) continue
-    lines.push({ speaker, text })
+    const sourcePostId = typeof entry.sourcePostId === "string" ? entry.sourcePostId.trim() : ""
+    const sourceUrl = typeof entry.sourceUrl === "string" ? entry.sourceUrl.trim() : ""
+    lines.push({
+      speaker,
+      text,
+      ...(sourcePostId ? { sourcePostId } : {}),
+      ...(sourceUrl ? { sourceUrl } : {}),
+    })
   }
   if (lines.length > 48) lines.length = 48
   if (lines.length < 8) {

@@ -61,10 +61,10 @@ An X import file looks like this:
 | Variable | Role |
 | --- | --- |
 | `OPENAI_API_KEY` | Script generation, and OpenAI speech. Empty means demo mode. |
-| `OPENAI_MODEL` | Chat model. Default `gpt-4o-mini`. |
+| `OPENAI_MODEL` | Chat model. Default `gpt-4o-mini`. That snapshot retires on 2027-01-14. |
 | `OPENAI_BASE_URL` | Default `https://api.openai.com/v1`. |
 | `TTS_PROVIDER` | `openai` (implemented), `qwen`, or `minimax` (stubs). |
-| `OPENAI_TTS_MODEL` | Default `gpt-4o-mini-tts`. |
+| `OPENAI_TTS_MODEL` | Default `gpt-4o-mini-tts`. That snapshot retires on 2027-01-06. |
 | `OPENAI_TTS_VOICE_HOST` | Mira. Default `coral`. |
 | `OPENAI_TTS_VOICE_SKEPTIC` | Ren. Default `ash`. |
 | `DASHSCOPE_API_KEY` | Reserved for Qwen3-TTS. |
@@ -75,8 +75,72 @@ An X import file looks like this:
 | `HYPECAST_MOCK` | `1` forces demo mode. `0` refuses it. |
 | `HYPECAST_DATA_DIR` | Local store. Default is `/tmp/hypecast`. |
 | `FFMPEG_PATH` | Optional. Otherwise `ffmpeg` on `PATH` is used to insert pauses. |
+| `APP_URL` | Origin written into the X ack. Default `http://localhost:3000`. |
+| `HYPECAST_DEMO_HANDLE` | Homepage episode. Default `alice` (the fixture user). |
+| `PERSONAL_EPISODE_LANGUAGE` | `en` or `zh` for episodes built from X. |
+| `X_MOCK` | `1` uses the fixture. Empty bearer token does the same. |
+| `X_BEARER_TOKEN` | App-only bearer for mention and thread reads. |
+| `X_BOT_USER_ID` | Numeric id of the @HypeCast account. |
+| `X_API_KEY` / `X_API_SECRET` | OAuth 1.0a consumer pair. Used only to post the ack. |
+| `X_ACCESS_TOKEN` / `X_ACCESS_SECRET` | OAuth 1.0a user context for the bot account. |
+| `CRON_SECRET` | Bearer token for the two cron routes. |
 
 Qwen and MiniMax request bodies live in `lib/tts/qwen.ts` and `lib/tts/minimax.ts`. Selecting them fails with a clear error until those functions are finished. That is deliberate: Chinese voices can replace OpenAI later without changing the job runner.
+
+Every model name above is an env var. `gpt-4o-mini-tts` retires on 2027-01-06 and `gpt-4o-mini` retires on 2027-01-14. Change `OPENAI_TTS_MODEL` and `OPENAI_MODEL` when you move off those snapshots. Qwen and MiniMax model ids are `QWEN_TTS_MODEL` and `MINIMAX_TTS_MODEL`.
+
+## X mentions
+
+Reply or quote-post `@HypeCast` under a thread. A poll queues that thread for the author. There is no signup: the page is `/u/<handle>`, keyed by the X user id on the mention. A daily job builds one episode from yesterday's queue (the root post plus up to 10 replies) and the transcript links each claim back to the source post.
+
+The homepage shows the episode for `HYPECAST_DEMO_HANDLE` above the studio.
+
+Without X credentials the client stays on the fixture in `lib/x/fixtures/mentions.json` (`X_MOCK=1`, or no `X_BEARER_TOKEN`). Reads that would have been real:
+
+- `GET /2/users/{X_BOT_USER_ID}/mentions` with `tweet.fields=conversation_id,author_id,referenced_tweets,created_at`, `expansions=author_id`, `user.fields=created_at,profile_image_url`
+- `GET /2/tweets/:id`
+- `GET /2/tweets/search/recent?query=conversation_id:ID -is:retweet` (10 posts)
+
+The ack is one template, not a model call: `@alice Added. N threads in your queue for tomorrow. Your page: <APP_URL>/u/alice · Automated account`. Posting that for real is `POST /2/tweets` with `reply.in_reply_to_tweet_id`, signed with OAuth 1.0a (`X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN`, `X_ACCESS_SECRET`). The bearer token is only for reads.
+
+Rules in the poll: only replies and quote-posts; skip accounts younger than 30 days or without a profile photo; one queue entry per thread per user; free plan keeps 3 threads a day; `stop` unsubscribes. Each mention is acknowledged at most once. `since_id` is stored so the next poll does not walk the same posts.
+
+```bash
+curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/poll-mentions
+curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/daily-episodes
+```
+
+### Set up the bot account
+
+1. Create the @HypeCast account and turn on the Automated label, linked to the human account that owns it.
+2. In the X developer portal, create an app on that user. Put a spending cap on the project before you leave mock mode.
+3. Bearer token (`X_BEARER_TOKEN`) and the bot's numeric id (`X_BOT_USER_ID`) are the read credentials.
+4. Generate user-context access tokens for the bot account. Those four values (`X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN`, `X_ACCESS_SECRET`) are the only ones that can post the ack.
+5. Set `APP_URL` to the public origin and `CRON_SECRET` to a long random string.
+6. Run `supabase/schema.sql` so `x_users`, `mentions`, `episodes`, and `x_bot_state` exist. The same records are written under `/tmp/hypecast` when Supabase is unset. On Vercel, `/tmp` does not survive across instances, so production wants Supabase.
+7. Poll mentions every 2–5 minutes. Vercel Hobby cron runs once a day, which is enough for `/api/cron/daily-episodes` and not enough for the poll. Use Supabase `pg_cron` plus `pg_net`, or any external cron:
+
+```sql
+select cron.schedule(
+  'hypecast-poll-mentions',
+  '*/3 * * * *',
+  $$ select net.http_get(
+       url := 'https://YOUR_APP/api/cron/poll-mentions',
+       headers := jsonb_build_object('Authorization', 'Bearer YOUR_CRON_SECRET')
+     ); $$
+);
+
+select cron.schedule(
+  'hypecast-daily-episodes',
+  '15 6 * * *',
+  $$ select net.http_get(
+       url := 'https://YOUR_APP/api/cron/daily-episodes',
+       headers := jsonb_build_object('Authorization', 'Bearer YOUR_CRON_SECRET')
+     ); $$
+);
+```
+
+Set a spending limit on both the X developer project and the OpenAI account before `X_MOCK` is turned off.
 
 ## Architecture
 
@@ -150,4 +214,6 @@ The prompt in `lib/script/prompts.ts` was written for HypeCast. It follows those
 - There is no public RSS feed for finished episodes yet.
 - There is no scheduled daily run until a cron hits the stories route.
 - Article fetching is a direct HTML read with a private-network block. It is not a full reader. Paste the text when a page refuses.
-- The X collector only stores what you import.
+- The desk's X source still only stores a JSON import. The @HypeCast mention bot is a separate path and does not scrape timelines.
+- Stripe, Sign in with X, DMs, and likes or bookmarks are not in this version.
+- Personal episodes default to English (`PERSONAL_EPISODE_LANGUAGE`). The studio EN / 中文 toggle is unchanged.

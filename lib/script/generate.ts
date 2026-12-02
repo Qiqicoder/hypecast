@@ -2,7 +2,14 @@ import { openaiBaseUrl, scriptModel } from "@/lib/config"
 import type { Language, Script } from "@/lib/types"
 import { buildMockScript } from "@/lib/script/mock"
 import { parseScript } from "@/lib/script/parse"
-import { systemPrompt, userPrompt } from "@/lib/script/prompts"
+import { citeAddendum, systemPrompt, userPrompt } from "@/lib/script/prompts"
+
+export interface ScriptSource {
+  id: string
+  url: string
+  author: string
+  text: string
+}
 
 export async function generateScript(input: {
   title: string
@@ -10,6 +17,7 @@ export async function generateScript(input: {
   language: Language
   url?: string
   mock: boolean
+  sources?: ScriptSource[]
 }): Promise<Script> {
   if (input.mock) return buildMockScript(input)
   if (!process.env.OPENAI_API_KEY) {
@@ -26,7 +34,13 @@ export async function generateScript(input: {
 }
 
 async function complete(
-  input: { title: string; text: string; language: Language; url?: string },
+  input: {
+    title: string
+    text: string
+    language: Language
+    url?: string
+    sources?: ScriptSource[]
+  },
   retryReason: string | null,
 ): Promise<string> {
   const response = await fetch(`${openaiBaseUrl()}/chat/completions`, {
@@ -41,7 +55,10 @@ async function complete(
       max_tokens: 4096,
       response_format: { type: "json_object" },
       messages: [
-        { role: "system", content: systemPrompt(input.language) },
+        {
+          role: "system",
+          content: systemPrompt(input.language) + citeAddendum((input.sources ?? []).map((source) => source.id)),
+        },
         {
           role: "user",
           content: retryReason

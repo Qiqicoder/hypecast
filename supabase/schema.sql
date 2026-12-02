@@ -67,3 +67,50 @@ alter table public.podcast_jobs enable row level security;
 -- insert into storage.buckets (id, name, public)
 -- values ('hypecast-audio', 'hypecast-audio', false)
 -- on conflict (id) do nothing;
+
+-- v1.1: X mentions and personal episodes.
+-- The same records live in the local store (HYPECAST_DATA_DIR or /tmp/hypecast)
+-- when Supabase is not configured.
+
+create table if not exists public.x_users (
+  x_user_id text primary key,
+  handle text not null,
+  plan text not null default 'free',
+  unsubscribed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists x_users_handle_idx on public.x_users (lower(handle));
+
+create table if not exists public.mentions (
+  post_id text primary key,
+  x_user_id text not null references public.x_users (x_user_id),
+  conversation_id text not null,
+  status text not null,
+  ack_text text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists mentions_user_created_idx on public.mentions (x_user_id, created_at desc);
+create index if not exists mentions_status_idx on public.mentions (status, created_at);
+
+create table if not exists public.episodes (
+  id text primary key,
+  x_user_id text not null references public.x_users (x_user_id),
+  date date not null,
+  audio_url text,
+  transcript_json jsonb not null,
+  unique (x_user_id, date)
+);
+
+create index if not exists episodes_user_date_idx on public.episodes (x_user_id, date desc);
+
+create table if not exists public.x_bot_state (
+  id text primary key,
+  mentions_since_id text
+);
+
+alter table public.x_users enable row level security;
+alter table public.mentions enable row level security;
+alter table public.episodes enable row level security;
+alter table public.x_bot_state enable row level security;

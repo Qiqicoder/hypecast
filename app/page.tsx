@@ -1,11 +1,20 @@
 import { Suspense } from "react"
+import { DemoEpisode } from "@/components/demo-episode"
 import { Studio } from "@/components/studio"
+import { demoHandle, getPersonalPage } from "@/lib/x/page-data"
 
-export default function HomePage() {
+export const dynamic = "force-dynamic"
+
+export default async function HomePage() {
+  const handle = demoHandle()
+  const data = await getPersonalPage(handle)
   return (
-    <Suspense fallback={<StudioFallback />}>
-      <Studio />
-    </Suspense>
+    <>
+      <DemoEpisode handle={handle} data={data} />
+      <Suspense fallback={<StudioFallback />}>
+        <Studio />
+      </Suspense>
+    </>
   )
 }
 

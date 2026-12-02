@@ -1,0 +1,245 @@
+{
+  "botUserId": "100000",
+  "users": [
+    {
+      "id": "42",
+      "username": "alice",
+      "name": "Alice",
+      "createdAt": "2020-01-01T00:00:00.000Z",
+      "profileImageUrl": "https://pbs.twimg.com/profile_images/alice.jpg"
+    },
+    {
+      "id": "43",
+      "username": "newbie",
+      "name": "New",
+      "createdAtOffsetDays": -2,
+      "profileImageUrl": "https://pbs.twimg.com/profile_images/newbie.jpg"
+    },
+    {
+      "id": "44",
+      "username": "faceless",
+      "name": "Faceless",
+      "createdAt": "2019-05-01T00:00:00.000Z"
+    },
+    {
+      "id": "45",
+      "username": "carol",
+      "name": "Carol",
+      "createdAt": "2018-01-01T00:00:00.000Z",
+      "profileImageUrl": "https://pbs.twimg.com/profile_images/carol.jpg"
+    },
+    {
+      "id": "77",
+      "username": "labnotes",
+      "name": "Lab Notes",
+      "createdAt": "2016-04-01T00:00:00.000Z",
+      "profileImageUrl": "https://pbs.twimg.com/profile_images/lab.jpg"
+    }
+  ],
+  "mentions": [
+    {
+      "id": "2001",
+      "text": "@HypeCast the failed-run table is the part worth arguing",
+      "authorId": "42",
+      "conversationId": "9001",
+      "dayOffset": -1,
+      "hourUTC": 12,
+      "referencedTweets": [{ "type": "replied_to", "id": "9001" }]
+    },
+    {
+      "id": "2002",
+      "text": "@HypeCast open weights, closed eval",
+      "authorId": "42",
+      "conversationId": "9002",
+      "dayOffset": -1,
+      "hourUTC": 13,
+      "referencedTweets": [{ "type": "quoted", "id": "9002" }]
+    },
+    {
+      "id": "2003",
+      "text": "@HypeCast this lab note",
+      "authorId": "42",
+      "conversationId": "9003",
+      "dayOffset": -1,
+      "hourUTC": 14,
+      "referencedTweets": [{ "type": "replied_to", "id": "9003" }]
+    },
+    {
+      "id": "2004",
+      "text": "@HypeCast one more thread",
+      "authorId": "42",
+      "conversationId": "9004",
+      "dayOffset": -1,
+      "hourUTC": 15,
+      "referencedTweets": [{ "type": "replied_to", "id": "9004" }]
+    },
+    {
+      "id": "2005",
+      "text": "@HypeCast same eval thread again",
+      "authorId": "42",
+      "conversationId": "9001",
+      "dayOffset": -1,
+      "hourUTC": 16,
+      "referencedTweets": [{ "type": "replied_to", "id": "9001" }]
+    },
+    {
+      "id": "2006",
+      "text": "@HypeCast I just made this account",
+      "authorId": "43",
+      "conversationId": "9100",
+      "dayOffset": -1,
+      "hourUTC": 17,
+      "referencedTweets": [{ "type": "replied_to", "id": "9100" }]
+    },
+    {
+      "id": "2007",
+      "text": "@HypeCast no photo on this account",
+      "authorId": "44",
+      "conversationId": "9101",
+      "dayOffset": -1,
+      "hourUTC": 18,
+      "referencedTweets": [{ "type": "replied_to", "id": "9101" }]
+    },
+    {
+      "id": "2008",
+      "text": "@HypeCast hello from a plain mention",
+      "authorId": "42",
+      "conversationId": "2008",
+      "dayOffset": -1,
+      "hourUTC": 19
+    },
+    {
+      "id": "2009",
+      "text": "@HypeCast stop",
+      "authorId": "45",
+      "conversationId": "9102",
+      "dayOffset": -1,
+      "hourUTC": 20,
+      "referencedTweets": [{ "type": "quoted", "id": "9102" }]
+    },
+    {
+      "id": "2010",
+      "text": "@HypeCast queue this one for tomorrow",
+      "authorId": "42",
+      "conversationId": "9005",
+      "dayOffset": 0,
+      "hourUTC": 1,
+      "referencedTweets": [{ "type": "replied_to", "id": "9005" }]
+    }
+  ],
+  "posts": {
+    "9001": {
+      "id": "9001",
+      "authorId": "77",
+      "conversationId": "9001",
+      "text": "Our eval harness finally reports the failed runs, not just the best score. The model looks worse and the lab looks more honest.",
+      "dayOffset": -1,
+      "hourUTC": 11
+    },
+    "9002": {
+      "id": "9002",
+      "authorId": "77",
+      "conversationId": "9002",
+      "text": "The weights are open. The eval set is not. People are treating a download link as a result.",
+      "dayOffset": -1,
+      "hourUTC": 12
+    },
+    "9003": {
+      "id": "9003",
+      "authorId": "77",
+      "conversationId": "9003",
+      "text": "A lab note says the agent finished the benchmark overnight. It does not say who checked the answers.",
+      "dayOffset": -1,
+      "hourUTC": 13
+    },
+    "9004": {
+      "id": "9004",
+      "authorId": "77",
+      "conversationId": "9004",
+      "text": "Fourth thread of the day. This one is over the free cap and should stay out of the episode.",
+      "dayOffset": -1,
+      "hourUTC": 14
+    },
+    "9005": {
+      "id": "9005",
+      "authorId": "77",
+      "conversationId": "9005",
+      "text": "A new thread today about a voice model that still fails on names. Queue it for the next episode.",
+      "dayOffset": 0,
+      "hourUTC": 0
+    },
+    "9100": {
+      "id": "9100",
+      "authorId": "43",
+      "conversationId": "9100",
+      "text": "Brand new account, ignore me.",
+      "dayOffset": -1,
+      "hourUTC": 16
+    },
+    "9101": {
+      "id": "9101",
+      "authorId": "44",
+      "conversationId": "9101",
+      "text": "No profile photo on this post.",
+      "dayOffset": -1,
+      "hourUTC": 17
+    },
+    "9102": {
+      "id": "9102",
+      "authorId": "45",
+      "conversationId": "9102",
+      "text": "Carol wants out.",
+      "dayOffset": -1,
+      "hourUTC": 19
+    }
+  },
+  "replies": {
+    "9001": [
+      {
+        "id": "91011",
+        "authorId": "42",
+        "conversationId": "9001",
+        "text": "The failed-run table is the only number I trust in that post.",
+        "dayOffset": -1,
+        "hourUTC": 12
+      },
+      {
+        "id": "91012",
+        "authorId": "77",
+        "conversationId": "9001",
+        "text": "We hid the failures last quarter. That was the mistake.",
+        "dayOffset": -1,
+        "hourUTC": 12
+      },
+      {
+        "id": "91013",
+        "authorId": "77",
+        "conversationId": "9001",
+        "text": "retweet of the chart",
+        "dayOffset": -1,
+        "hourUTC": 12,
+        "referencedTweets": [{ "type": "retweeted", "id": "9001" }]
+      }
+    ],
+    "9002": [
+      {
+        "id": "91021",
+        "authorId": "42",
+        "conversationId": "9002",
+        "text": "Open weights without an open eval is a demo you cannot check.",
+        "dayOffset": -1,
+        "hourUTC": 13
+      }
+    ],
+    "9003": [
+      {
+        "id": "91031",
+        "authorId": "42",
+        "conversationId": "9003",
+        "text": "An overnight benchmark is not a person checking the work.",
+        "dayOffset": -1,
+        "hourUTC": 14
+      }
+    ]
+  }
+}

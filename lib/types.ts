@@ -8,6 +8,9 @@ export type BriefSource = "editorial" | "template" | "model"
 export interface ScriptLine {
   speaker: Speaker
   text: string
+  /** X post id when this line states a claim from that post. */
+  sourcePostId?: string
+  sourceUrl?: string
 }
 
 export interface Script {

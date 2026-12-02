@@ -55,12 +55,34 @@ The object shape is {"title": string, "language": "${language}", "lines": [{"spe
 Every line has a non-empty "text".`
 }
 
+export function citeAddendum(postIds: string[]): string {
+  if (!postIds.length) return ""
+  return `
+
+The input is a set of posts from one person's queue, not a single article. Discuss them as one episode.
+When a line states a claim taken from a post, set "sourcePostId" to that post's id. Allowed ids: ${postIds.join(", ")}.
+Use only those ids. Omit sourcePostId on the greeting and the goodbye. Do not invent posts, numbers, or quotes.`
+}
+
 export function userPrompt(input: {
   title: string
   text: string
   language: Language
   url?: string
+  sources?: { id: string; url: string; author: string; text: string }[]
 }): string {
+  if (input.sources?.length) {
+    const blocks = input.sources.map(
+      (source) => `post ${source.id} by @${source.author} ${source.url}\n${source.text}`,
+    )
+    return [
+      `Language: ${input.language === "zh" ? "Simplified Chinese" : "English"}.`,
+      `Episode title seed: ${input.title}`,
+      "Posts to discuss, with the ids you may cite:",
+      blocks.join("\n\n"),
+      "Return the JSON object now. Include sourcePostId on lines that carry a claim from one of these posts.",
+    ].join("\n\n")
+  }
   return [
     `Language: ${input.language === "zh" ? "Simplified Chinese" : "English"}.`,
     `Story title: ${input.title}`,

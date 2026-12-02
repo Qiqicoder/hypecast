@@ -4,10 +4,20 @@ export function buildMockScript(input: {
   title: string
   text: string
   language: Language
+  sources?: { id: string; url: string }[]
 }): Script {
   const title = input.title.trim() || (input.language === "zh" ? "这条新闻" : "this story")
   const snippet = snippetFrom(input.text, title, input.language)
   const lines = input.language === "zh" ? chineseLines(title, snippet) : englishLines(title, snippet)
+  const sources = input.sources ?? []
+  if (sources.length) {
+    lines.forEach((line, index) => {
+      if (index === 0 || index === lines.length - 1) return
+      const source = sources[(index - 1) % sources.length]!
+      line.sourcePostId = source.id
+      line.sourceUrl = source.url
+    })
+  }
   return {
     title: input.language === "zh" ? `值得吵一架：${title}` : `Worth arguing: ${title}`,
     language: input.language,
@@ -24,7 +34,14 @@ function snippetFrom(text: string, title: string, language: Language): string {
   const sentence = source
     .split(/(?<=[.!?。！？])\s+/)
     .map((part) => part.trim())
-    .find((part) => part.length >= 40 && part.length <= 220 && !/https?:\/\//.test(part))
+    .find(
+      (part) =>
+        part.length >= 40 &&
+        part.length <= 220 &&
+        !/https?:\/\//.test(part) &&
+        !/^Thread \d/.test(part) &&
+        !/\bRoot \d/.test(part),
+    )
   const chosen = sentence || source
   if (chosen.length < 40) {
     return language === "zh"
