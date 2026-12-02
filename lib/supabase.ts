@@ -84,3 +84,13 @@ export async function downloadMirroredAudio(id: string): Promise<Buffer | null> 
   if (error || !data) return null
   return Buffer.from(await data.arrayBuffer())
 }
+
+export async function uploadEpisodeAudio(id: string, audio: Buffer): Promise<void> {
+  const supabase = getSupabase()
+  if (!supabase) return
+  const uploaded = await supabase.storage.from(audioBucket()).upload(`${id}.mp3`, audio, {
+    contentType: audio.subarray(0, 4).toString("ascii") === "RIFF" ? "audio/wav" : "audio/mpeg",
+    upsert: true,
+  })
+  if (uploaded.error) throw new Error(`Supabase audio upload failed: ${uploaded.error.message}`)
+}

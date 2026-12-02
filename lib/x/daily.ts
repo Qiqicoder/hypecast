@@ -3,6 +3,7 @@ import { writeEpisodeAudio } from "@/lib/jobs/store"
 import { generateScript, type ScriptSource } from "@/lib/script/generate"
 import { synthesizeEpisode } from "@/lib/tts/episode"
 import type { Language, Script } from "@/lib/types"
+import { uploadEpisodeAudio } from "@/lib/supabase"
 import { postUrl } from "@/lib/x/fixture"
 import { utcDay } from "@/lib/x/poll"
 import { createXClient } from "@/lib/x/client"
@@ -89,6 +90,7 @@ async function buildOne(
   const audio = await synthesizeEpisode(transcript, shouldMock())
   const id = crypto.randomUUID()
   await writeEpisodeAudio(id, audio)
+  await uploadEpisodeAudio(id, audio)
   const episode: PersonalEpisode = {
     id,
     xUserId,
