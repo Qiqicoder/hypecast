@@ -1,52 +1,138 @@
-import { createHmac, randomBytes } from "node:crypto"
+import { xApiBase } from "@/lib/x/api"
+import { readBotTokens, writeBotTokens, type BotTokens } from "@/lib/x/store"
 
-export interface OAuthCredentials {
-  apiKey: string
-  apiSecret: string
-  accessToken: string
-  accessSecret: string
+/** Refresh this long before the access token expires. X user tokens last about two hours. */
+const REFRESH_SKEW_MS = 2 * 60 * 1000
+const SEEDED_TTL_MS = 2 * 60 * 60 * 1000
+
+export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
+
+export interface TokenCallOptions {
+  fetch?: FetchLike
+  now?: Date
 }
 
-export function rfc3986(value: string): string {
-  return encodeURIComponent(value).replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
-}
+let refreshInFlight: Promise<BotTokens> | null = null
 
 /**
- * OAuth 1.0a header for user-context writes (POST /2/tweets).
- * The JSON body is not part of the signature base string.
+ * User-context access token for POST /2/tweets.
+ * Seeds from X_ACCESS_TOKEN and X_REFRESH_TOKEN the first time, then refreshes
+ * before expiry. The refresh token rotates and the new pair is saved.
  */
-export function buildOAuthAuthorization(
-  method: string,
-  url: string,
-  credentials: OAuthCredentials,
-  extra: { nonce?: string; timestamp?: string } = {},
-): string {
-  const oauth: Record<string, string> = {
-    oauth_consumer_key: credentials.apiKey,
-    oauth_nonce: extra.nonce ?? randomBytes(16).toString("hex"),
-    oauth_signature_method: "HMAC-SHA1",
-    oauth_timestamp: extra.timestamp ?? Math.floor(Date.now() / 1000).toString(),
-    oauth_token: credentials.accessToken,
-    oauth_version: "1.0",
-  }
-  const pairs = Object.keys(oauth)
-    .sort()
-    .map((key) => `${rfc3986(key)}=${rfc3986(oauth[key]!)}`)
-  const base = [method.toUpperCase(), rfc3986(url), rfc3986(pairs.join("&"))].join("&")
-  const signingKey = `${rfc3986(credentials.apiSecret)}&${rfc3986(credentials.accessSecret)}`
-  oauth.oauth_signature = createHmac("sha1", signingKey).update(base).digest("base64")
-  const header = Object.keys(oauth)
-    .sort()
-    .map((key) => `${rfc3986(key)}="${rfc3986(oauth[key]!)}"`)
-    .join(", ")
-  return `OAuth ${header}`
+export async function getUserAccessToken(options: TokenCallOptions = {}): Promise<string> {
+  const now = options.now ?? new Date()
+  const current = await loadOrSeed(now)
+  if (Date.parse(current.expiresAt) - now.getTime() > REFRESH_SKEW_MS) return current.accessToken
+  const refreshed = await refreshUserTokens(current, options)
+  return refreshed.accessToken
 }
 
-export function userContextCredentials(): OAuthCredentials | null {
-  const apiKey = process.env.X_API_KEY?.trim()
-  const apiSecret = process.env.X_API_SECRET?.trim()
+/** Always exchange the stored refresh token. Used once after a 401. */
+export async function forceRefreshUserToken(options: TokenCallOptions = {}): Promise<string> {
+  const now = options.now ?? new Date()
+  const current = await loadOrSeed(now)
+  const refreshed = await refreshUserTokens(current, options)
+  return refreshed.accessToken
+}
+
+export async function postUserReply(
+  postId: string,
+  text: string,
+  options: TokenCallOptions = {},
+): Promise<{ id: string; inReplyTo: string; text: string }> {
+  const fetchImpl = options.fetch ?? fetch
+  const send = (token: string) =>
+    fetchImpl(`${xApiBase()}/2/tweets`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ text, reply: { in_reply_to_tweet_id: postId } }),
+      signal: AbortSignal.timeout(15_000),
+    })
+
+  let token = await getUserAccessToken(options)
+  let response = await send(token)
+  if (response.status === 401) {
+    token = await forceRefreshUserToken(options)
+    response = await send(token)
+  }
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 240)
+    throw new Error(`X reply failed (${response.status}). ${detail}`)
+  }
+  const payload = (await response.json()) as { data?: { id?: string } }
+  return { id: payload.data?.id ?? `reply-${postId}`, inReplyTo: postId, text }
+}
+
+async function loadOrSeed(now: Date): Promise<BotTokens> {
+  const stored = await readBotTokens()
+  if (stored) return stored
   const accessToken = process.env.X_ACCESS_TOKEN?.trim()
-  const accessSecret = process.env.X_ACCESS_SECRET?.trim()
-  if (!apiKey || !apiSecret || !accessToken || !accessSecret) return null
-  return { apiKey, apiSecret, accessToken, accessSecret }
+  const refreshToken = process.env.X_REFRESH_TOKEN?.trim()
+  if (!accessToken || !refreshToken) {
+    throw new Error("X_ACCESS_TOKEN and X_REFRESH_TOKEN are not set, and no stored bot token exists.")
+  }
+  const seeded: BotTokens = {
+    accessToken,
+    refreshToken,
+    expiresAt: new Date(now.getTime() + SEEDED_TTL_MS).toISOString(),
+  }
+  await writeBotTokens(seeded)
+  return seeded
+}
+
+async function refreshUserTokens(current: BotTokens, options: TokenCallOptions): Promise<BotTokens> {
+  if (refreshInFlight) return refreshInFlight
+  refreshInFlight = exchangeRefreshToken(current, options).finally(() => {
+    refreshInFlight = null
+  })
+  return refreshInFlight
+}
+
+async function exchangeRefreshToken(current: BotTokens, options: TokenCallOptions): Promise<BotTokens> {
+  const clientId = process.env.X_CLIENT_ID?.trim()
+  const clientSecret = process.env.X_CLIENT_SECRET?.trim()
+  if (!clientId || !clientSecret) {
+    throw new Error("X_CLIENT_ID and X_CLIENT_SECRET are required to refresh the bot token.")
+  }
+  const fetchImpl = options.fetch ?? fetch
+  const now = options.now ?? new Date()
+  const body = new URLSearchParams({
+    grant_type: "refresh_token",
+    refresh_token: current.refreshToken,
+  })
+  const response = await fetchImpl(`${xApiBase()}/2/oauth2/token`, {
+    method: "POST",
+    headers: {
+      Authorization: basicAuth(clientId, clientSecret),
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body,
+  })
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 180)
+    throw new Error(`X token refresh failed (${response.status}). ${detail}`)
+  }
+  const payload = (await response.json()) as {
+    access_token?: string
+    refresh_token?: string
+    expires_in?: number
+  }
+  if (!payload.access_token || !payload.refresh_token) {
+    throw new Error("X token refresh did not return a rotated access token and refresh token.")
+  }
+  const next: BotTokens = {
+    accessToken: payload.access_token,
+    refreshToken: payload.refresh_token,
+    expiresAt: new Date(now.getTime() + (payload.expires_in ?? 7200) * 1000).toISOString(),
+  }
+  await writeBotTokens(next)
+  return next
+}
+
+export function basicAuth(clientId: string, clientSecret: string): string {
+  const raw = `${encodeURIComponent(clientId)}:${encodeURIComponent(clientSecret)}`
+  return `Basic ${Buffer.from(raw).toString("base64")}`
 }

@@ -80,9 +80,10 @@ An X import file looks like this:
 | `PERSONAL_EPISODE_LANGUAGE` | `en` or `zh` for episodes built from X. |
 | `X_MOCK` | `1` uses the fixture. Empty bearer token does the same. |
 | `X_BEARER_TOKEN` | App-only bearer for mention and thread reads. |
-| `X_BOT_USER_ID` | Numeric id of the @HypeCast account. |
-| `X_API_KEY` / `X_API_SECRET` | OAuth 1.0a consumer pair. Used only to post the ack. |
-| `X_ACCESS_TOKEN` / `X_ACCESS_SECRET` | OAuth 1.0a user context for the bot account. |
+| `X_BOT_USER_ID` | Numeric id of the @HypeCastAI account. |
+| `X_CLIENT_ID` / `X_CLIENT_SECRET` | OAuth 2.0 confidential client. Used to refresh the user token. |
+| `X_ACCESS_TOKEN` | Initial OAuth 2.0 user access token for @HypeCastAI. Seeds the store on first run. |
+| `X_REFRESH_TOKEN` | Initial refresh token. X rotates it; the new value is saved in `x_bot_tokens`. |
 | `CRON_SECRET` | Bearer token for the two cron routes. |
 
 Qwen and MiniMax request bodies live in `lib/tts/qwen.ts` and `lib/tts/minimax.ts`. Selecting them fails with a clear error until those functions are finished. That is deliberate: Chinese voices can replace OpenAI later without changing the job runner.
@@ -91,7 +92,7 @@ Every model name above is an env var. `gpt-4o-mini-tts` retires on 2027-01-06 an
 
 ## X mentions
 
-Reply or quote-post `@HypeCast` under a thread. A poll queues that thread for the author. There is no signup: the page is `/u/<handle>`, keyed by the X user id on the mention. A daily job builds one episode from yesterday's queue (the root post plus up to 10 replies) and the transcript links each claim back to the source post.
+Reply or quote-post `@HypeCastAI` under a thread. A poll queues that thread for the author. There is no signup: the page is `/u/<handle>`, keyed by the X user id on the mention. A daily job builds one episode from yesterday's queue (the root post plus up to 10 replies) and the transcript links each claim back to the source post.
 
 The homepage shows the episode for `HYPECAST_DEMO_HANDLE` above the studio.
 
@@ -101,7 +102,9 @@ Without X credentials the client stays on the fixture in `lib/x/fixtures/mention
 - `GET /2/tweets/:id`
 - `GET /2/tweets/search/recent?query=conversation_id:ID -is:retweet` (10 posts)
 
-The ack is one template, not a model call: `@alice Added. N threads in your queue for tomorrow. Your page: <APP_URL>/u/alice · Automated account`. Posting that for real is `POST /2/tweets` with `reply.in_reply_to_tweet_id`, signed with OAuth 1.0a (`X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN`, `X_ACCESS_SECRET`). The bearer token is only for reads.
+The ack is one template, not a model call: `@alice Added. N threads in your queue for tomorrow. Your page: <APP_URL>/u/alice · Automated account`. Posting it is `POST /2/tweets` with `Authorization: Bearer <user access token>` and `reply.in_reply_to_tweet_id`. Reads keep using `X_BEARER_TOKEN`. Apps created on or after 2026-12-01 cannot use OAuth 1.0a, so the user token is OAuth 2.0.
+
+User access tokens expire in about two hours. Before expiry, and once after a 401, the app calls `POST https://api.x.com/2/oauth2/token` with `grant_type=refresh_token` and HTTP Basic auth (`X_CLIENT_ID`:`X_CLIENT_SECRET`). X rotates the refresh token, so both the new access token and the new refresh token are written to `x_bot_tokens` (and to the local data dir when Supabase is unset). The first run copies `X_ACCESS_TOKEN` and `X_REFRESH_TOKEN` into that row. Later edits to those env vars do not override a stored pair.
 
 Rules in the poll: only replies and quote-posts; skip accounts younger than 30 days or without a profile photo; one queue entry per thread per user; free plan keeps 3 threads a day; `stop` unsubscribes. Each mention is acknowledged at most once. `since_id` is stored so the next poll does not walk the same posts.
 
@@ -112,12 +115,12 @@ curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/dail
 
 ### Set up the bot account
 
-1. Create the @HypeCast account and turn on the Automated label, linked to the human account that owns it.
-2. In the X developer portal, create an app on that user. Put a spending cap on the project before you leave mock mode.
+1. Create the @HypeCastAI account and turn on the Automated label, linked to the human account that owns it.
+2. In the X developer portal, create an app on that user. The console requires OAuth 2.0 for user authentication. Put a spending cap on the project before you leave mock mode.
 3. Bearer token (`X_BEARER_TOKEN`) and the bot's numeric id (`X_BOT_USER_ID`) are the read credentials.
-4. Generate user-context access tokens for the bot account. Those four values (`X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN`, `X_ACCESS_SECRET`) are the only ones that can post the ack.
+4. Under Access Token, Generate a user token for @HypeCastAI with scopes `tweet.read`, `tweet.write`, `users.read`, and `offline.access`. Put the client id and secret in `X_CLIENT_ID` and `X_CLIENT_SECRET`, and the generated tokens in `X_ACCESS_TOKEN` and `X_REFRESH_TOKEN`. If that button cannot grant `offline.access`, add `http://127.0.0.1:8788/callback` as a callback URL and run `npm run x:oauth` while logged in as the bot. That PKCE flow prints a fresh pair and saves it locally.
 5. Set `APP_URL` to the public origin and `CRON_SECRET` to a long random string.
-6. Run `supabase/schema.sql` so `x_users`, `mentions`, `episodes`, and `x_bot_state` exist. The same records are written under `/tmp/hypecast` when Supabase is unset. On Vercel, `/tmp` does not survive across instances, so production wants Supabase.
+6. The base schema is already applied in production. Run `supabase/migrations/002_x_oauth2.sql` so `x_bot_tokens` exists. A new project can run `supabase/schema.sql`, which includes the same table. Tokens are also written under `/tmp/hypecast` when Supabase is unset. On Vercel, `/tmp` does not survive across instances, so production wants Supabase or a refresh on one machine will not be visible to the next.
 7. Poll mentions every 2–5 minutes. Vercel Hobby cron runs once a day, which is enough for `/api/cron/daily-episodes` and not enough for the poll. Use Supabase `pg_cron` plus `pg_net`, or any external cron:
 
 ```sql
@@ -214,6 +217,6 @@ The prompt in `lib/script/prompts.ts` was written for HypeCast. It follows those
 - There is no public RSS feed for finished episodes yet.
 - There is no scheduled daily run until a cron hits the stories route.
 - Article fetching is a direct HTML read with a private-network block. It is not a full reader. Paste the text when a page refuses.
-- The desk's X source still only stores a JSON import. The @HypeCast mention bot is a separate path and does not scrape timelines.
+- The desk's X source still only stores a JSON import. The @HypeCastAI mention bot is a separate path and does not scrape timelines.
 - Stripe, Sign in with X, DMs, and likes or bookmarks are not in this version.
 - Personal episodes default to English (`PERSONAL_EPISODE_LANGUAGE`). The studio EN / 中文 toggle is unchanged.

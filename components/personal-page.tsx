@@ -19,7 +19,7 @@ export function PersonalPageView({
         <p className="text-xs tracking-[0.16em] text-host uppercase">Personal episode</p>
         <h1 className="mt-3 font-heading text-4xl">@{clean}</h1>
         <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
-          No queue yet. Reply or quote-post @HypeCast under a thread and tomorrow&apos;s episode will land here.
+          No queue yet. Reply or quote-post @HypeCastAI under a thread and tomorrow&apos;s episode will land here.
         </p>
       </main>
     )

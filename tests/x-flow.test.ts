@@ -7,7 +7,6 @@ import { renderToStaticMarkup } from "react-dom/server"
 import test from "node:test"
 import { PersonalPageView } from "../components/personal-page"
 import { readEpisodeAudio } from "../lib/jobs/store"
-import { buildOAuthAuthorization } from "../lib/x/oauth"
 import { buildDailyEpisodes } from "../lib/x/daily"
 import { getPersonalEpisode, getPersonalPage } from "../lib/x/page-data"
 import { pollMentions } from "../lib/x/poll"
@@ -26,18 +25,6 @@ const NOW = new Date("2026-12-02T15:00:00.000Z")
 test("cron route rejects a missing secret", async () => {
   const response = await pollRoute(new Request("http://localhost/api/cron/poll-mentions"))
   assert.equal(response.status, 401)
-})
-
-test("oauth header signs a user-context write", () => {
-  const header = buildOAuthAuthorization(
-    "POST",
-    "https://api.x.com/2/tweets",
-    { apiKey: "key", apiSecret: "secret", accessToken: "token", accessSecret: "access" },
-    { nonce: "nonce", timestamp: "1700000000" },
-  )
-  assert.match(header, /^OAuth /)
-  assert.match(header, /oauth_signature="/)
-  assert.match(header, /oauth_consumer_key="key"/)
 })
 
 test("mention ack, daily episode, and /u/handle render", async () => {

@@ -19,7 +19,7 @@ export function DemoEpisode({ handle, data }: { handle: string; data: PersonalPa
           </a>
         </div>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          Reply or quote-post @HypeCast under a thread. A daily job turns yesterday&apos;s queue into this episode. No signup.
+          Reply or quote-post @HypeCastAI under a thread. A daily job turns yesterday&apos;s queue into this episode. No signup.
         </p>
         {episode ? (
           <div className="mt-4">
@@ -36,7 +36,7 @@ export function DemoEpisode({ handle, data }: { handle: string; data: PersonalPa
           <p className="mt-4 text-sm text-muted-foreground">
             {data?.queue.length
               ? `${data.queue.length} thread${data.queue.length === 1 ? "" : "s"} queued for the next build.`
-              : "The demo queue is empty until someone mentions @HypeCast, or until the daily job runs."}
+              : "The demo queue is empty until someone mentions @HypeCastAI, or until the daily job runs."}
           </p>
         )}
       </div>

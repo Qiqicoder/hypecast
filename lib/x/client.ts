@@ -1,5 +1,6 @@
+import { xApiBase } from "@/lib/x/api"
 import { postUrl, resolveFixture } from "@/lib/x/fixture"
-import { buildOAuthAuthorization, userContextCredentials } from "@/lib/x/oauth"
+import { postUserReply } from "@/lib/x/oauth"
 import type { MentionsPage, XClient, XPost, XReferencedTweet, XReply, XUser } from "@/lib/x/types"
 
 const TWEET_FIELDS = "conversation_id,author_id,referenced_tweets,created_at"
@@ -10,10 +11,6 @@ export function xMockEnabled(): boolean {
   if (process.env.X_MOCK === "1") return true
   if (process.env.X_MOCK === "0") return false
   return !process.env.X_BEARER_TOKEN?.trim()
-}
-
-export function xApiBase(): string {
-  return (process.env.X_API_BASE_URL?.trim() || "https://api.x.com").replace(/\/$/, "")
 }
 
 export function createXClient(now = new Date()): XClient {
@@ -125,24 +122,7 @@ class LiveXClient implements XClient {
   }
 
   async replyTo(postId: string, text: string): Promise<XReply> {
-    const credentials = userContextCredentials()
-    if (!credentials) throw new Error("X user-context keys are not set (X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET).")
-    const endpoint = `${xApiBase()}/2/tweets`
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        Authorization: buildOAuthAuthorization("POST", endpoint, credentials),
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ text, reply: { in_reply_to_tweet_id: postId } }),
-      signal: AbortSignal.timeout(15_000),
-    })
-    if (!response.ok) {
-      const detail = (await response.text()).slice(0, 240)
-      throw new Error(`X reply failed (${response.status}). ${detail}`)
-    }
-    const payload = (await response.json()) as { data?: { id?: string } }
-    return { id: payload.data?.id ?? `reply-${postId}`, inReplyTo: postId, text }
+    return postUserReply(postId, text)
   }
 }
 

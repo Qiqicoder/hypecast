@@ -201,3 +201,55 @@ async function update(change: (state: XState) => void): Promise<void> {
 function statePath(): string {
   return path.join(dataDir(), "x-state.json")
 }
+
+export interface BotTokens {
+  accessToken: string
+  refreshToken: string
+  expiresAt: string
+}
+
+export async function readBotTokens(): Promise<BotTokens | null> {
+  const remote = await remoteBotTokens()
+  if (remote) return remote
+  try {
+    const parsed = JSON.parse(await readFile(tokenPath(), "utf8")) as BotTokens
+    if (!parsed.accessToken || !parsed.refreshToken || !parsed.expiresAt) return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+export async function writeBotTokens(tokens: BotTokens): Promise<void> {
+  const file = tokenPath()
+  await mkdir(path.dirname(file), { recursive: true })
+  const tmp = `${file}.${process.pid}.tmp`
+  await writeFile(tmp, JSON.stringify(tokens))
+  await rename(tmp, file)
+  const supabase = getSupabase()
+  if (!supabase) return
+  const { error } = await supabase.from("x_bot_tokens").upsert({
+    id: "default",
+    access_token: tokens.accessToken,
+    refresh_token: tokens.refreshToken,
+    expires_at: tokens.expiresAt,
+    updated_at: new Date().toISOString(),
+  })
+  if (error) console.error("Supabase bot token mirror failed:", error.message)
+}
+
+async function remoteBotTokens(): Promise<BotTokens | null> {
+  const supabase = getSupabase()
+  if (!supabase) return null
+  const { data, error } = await supabase.from("x_bot_tokens").select("*").eq("id", "default").maybeSingle()
+  if (error || !data?.access_token || !data.refresh_token || !data.expires_at) return null
+  return {
+    accessToken: String(data.access_token),
+    refreshToken: String(data.refresh_token),
+    expiresAt: String(data.expires_at),
+  }
+}
+
+function tokenPath(): string {
+  return path.join(dataDir(), "x-bot-tokens.json")
+}

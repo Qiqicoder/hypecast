@@ -110,7 +110,18 @@ create table if not exists public.x_bot_state (
   mentions_since_id text
 );
 
+-- OAuth 2.0 user tokens for the bot. Production applies
+-- supabase/migrations/002_x_oauth2.sql instead of re-running this file.
+create table if not exists public.x_bot_tokens (
+  id text primary key,
+  access_token text not null,
+  refresh_token text not null,
+  expires_at timestamptz not null,
+  updated_at timestamptz not null default now()
+);
+
 alter table public.x_users enable row level security;
 alter table public.mentions enable row level security;
 alter table public.episodes enable row level security;
 alter table public.x_bot_state enable row level security;
+alter table public.x_bot_tokens enable row level security;
