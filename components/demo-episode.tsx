@@ -19,7 +19,7 @@ export function DemoEpisode({ handle, data }: { handle: string; data: PersonalPa
           </a>
         </div>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          Reply or quote-post @HypeCastAI under a thread. A daily job turns yesterday&apos;s queue into this episode. No signup.
+          Get a 60-second debate minutes after you reply @HypeCastAI. Hype and Hold on argue both sides, and every point links back.
         </p>
         {episode ? (
           <div className="mt-4">

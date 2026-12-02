@@ -8,17 +8,19 @@ Designed and built by [Ziying Qi](https://ziyingqi.framer.website/). [X](https:/
 
 Reply or quote-post [@HypeCastAI](https://x.com/HypeCastAI) under a thread.
 
-1. A poll sees the mention and sends one template ack. No model writes that reply. It names how many threads are queued and links to your page.
-2. The next day, a job collects yesterday's queue for your account: the root post and up to ten replies.
-3. Mira and Ren record a both-sides episode. It is published at `/u/<handle>`. A dated copy lives at `/u/<handle>/<date>`.
+1. A poll sees the mention. It does not reply yet.
+2. A worker claims one take, reads the root post and up to ten replies, and writes a 60-second debate. Hype makes the case. Hold on pushes back.
+3. When the take is ready, one reply links to `/u/<handle>/f/<id>`. The page plays the audio, or shows the transcript if audio is unavailable. Every claim links back to the post.
 
-There is no signup. The page is the X account that mentioned the bot. Say `stop` in a reply to pause. A free account can queue three threads a day. Accounts younger than 30 days, or without a profile photo, are skipped.
+A free account gets 3 takes a day. The count resets at midnight Pacific Time. The 3rd reply says so when the line still fits. A 4th mention that day gets one limit reply, then silence until tomorrow. A bare @ with no thread gets one explanation, ever. `stop` gets one reply and then silence. A duplicate thread points at the take already made. A failed, protected, deleted, or non-English thread gets one reply and does not use a take.
 
-The homepage plays a daily hot-topics demo above the studio, for the handle in `HYPECAST_DEMO_HANDLE`. The studio still accepts a pasted story or a link and builds an English or Chinese episode on the spot. The EN / 中文 control switches generated copy. The rest of the interface stays in English. Finished audio is labeled as an AI-generated voice.
+There is no signup. The page is the X account that mentioned the bot. The next-morning personal episode stays off unless `DAILY_PERSONAL_ENABLED=true`. Dated episodes that already exist stay at `/u/<handle>/<date>`.
+
+The homepage says you can get a 60-second debate minutes after you reply @HypeCastAI. The studio still accepts a pasted story or a link and builds an English or Chinese episode on the spot. The EN / 中文 control switches generated copy. The rest of the interface stays in English. Finished audio is labeled as an AI-generated voice. The product name on the page is HypeCast. The bot is @HypeCastAI. A take is a take. The interface does not say flash.
 
 ## Stack
 
-Next.js 15 (App Router, TypeScript, Tailwind), Supabase (Postgres and Storage), Google Gemini on the free tier (`gemini-3.5-flash` for the script, `gemini-3.8-flash-tts` for both voices in one request), with OpenAI as the other provider (`gpt-4o-mini` and `gpt-4o-mini-tts`), the X API v2 with OAuth 2.0 user tokens, and Vercel.
+Next.js 15 (App Router, TypeScript, Tailwind), Supabase (Postgres and Storage), Google Gemini on the free tier (`gemini-3.5-flash-lite` for the script, `gemini-3.1-flash-tts-preview` for both voices in one request), with OpenAI as the other provider (`gpt-4o-mini` and `gpt-4o-mini-tts`), the X API v2 with OAuth 2.0 user tokens, and Vercel.
 
 Gemini is the default when `GEMINI_API_KEY` is set. Otherwise the app uses OpenAI. `gpt-4o-mini-tts` retires on 2027-01-06. `gpt-4o-mini` retires on 2027-01-14. Model names are environment variables.
 
@@ -64,8 +66,17 @@ Optional. Defaults are in `.env.example`.
 | --- | --- | --- |
 | `LLM_PROVIDER` | `gemini` if `GEMINI_API_KEY` is set, else `openai` | `gemini` or `openai`. |
 | `TTS_PROVIDER` | same rule as `LLM_PROVIDER` | `gemini`, `openai`, `qwen`, or `minimax`. Qwen and MiniMax are stubs. |
-| `GEMINI_MODEL` | `gemini-3.5-flash` | Script model. Unavailable models fall back to `gemini-3.5-flash-lite`. |
-| `GEMINI_TTS_MODEL` | `gemini-3.8-flash-tts` | Multi-speaker speech. Falls back to `gemini-3.8-flash-lite-tts`. |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Script model. `gemini-3.5-flash` was returning 503. |
+| `GEMINI_TTS_MODEL` | `gemini-3.1-flash-tts-preview` | Multi-speaker speech. Falls back to `gemini-2.5-flash-preview-tts` on 429, 503, or a missing model. |
+| `FREE_FLASHES_PER_DAY` | `3` | Takes per account. Resets at midnight Pacific. |
+| `FLASH_AUDIO_DAILY_CAP` | `8` | Global voiced takes per Pacific day. Past this, the take is transcript-only. |
+| `X_REPLY_DAILY_CAP` | `25` | Global replies per Pacific day. Past this, the take stays ready and the reply waits. |
+| `X_READ_DAILY_CAP` | `100` | Read budget used for the 70% alert. |
+| `FLASH_MAX_USERS_PER_DAY` | `5` | Distinct accounts that can start a take today. Others are logged and skipped. |
+| `X_REPLIES_ENABLED` | `true` | `false` logs the reply and does not post it. |
+| `HYPECAST_PAUSED` | unset | `true` stops reads and replies, keeps the queue, and shows a site banner. |
+| `DAILY_PERSONAL_ENABLED` | unset | `true` turns the next-morning personal episode back on. |
+| `RESEND_API_KEY` | unset | With `ALERT_EMAIL`, sends one cap email. Otherwise the alert is stored for `/admin`. |
 | `GEMINI_TTS_VOICE_HOST` | `Kore` | Mira. |
 | `GEMINI_TTS_VOICE_SKEPTIC` | `Puck` | Ren. |
 | `OPENAI_MODEL` | `gpt-4o-mini` | Chat model. |
@@ -84,14 +95,15 @@ Optional. Defaults are in `.env.example`.
 | `DASHSCOPE_API_KEY` and `QWEN_TTS_*` | | Reserved for Qwen3-TTS. |
 | `MINIMAX_API_KEY` and `MINIMAX_TTS_*` | | Reserved for MiniMax. |
 
-User access tokens expire in about two hours. Before expiry, and once after a 401, the app posts to `https://api.x.com/2/oauth2/token` with `grant_type=refresh_token` and HTTP Basic auth (`X_CLIENT_ID`:`X_CLIENT_SECRET`). Both the new access token and the rotated refresh token are saved. Apply `supabase/migrations/002_x_oauth2.sql` before the first live reply. A new database can run `supabase/schema.sql` instead.
+User access tokens expire in about two hours. Before expiry, and once after a 401, the app posts to `https://api.x.com/2/oauth2/token` with `grant_type=refresh_token` and HTTP Basic auth (`X_CLIENT_ID`:`X_CLIENT_SECRET`). Both the new access token and the rotated refresh token are saved. Apply `supabase/migrations/002_x_oauth2.sql` before the first live reply, and `supabase/migrations/003_flashes.sql` before the first take. A new database can run `supabase/schema.sql` instead. The claim function in that migration is the production lock. Local demo mode uses a JSON file.
 
 ## Cron
 
 Both routes accept GET and POST.
 
-- `/api/cron/poll-mentions` every 2–5 minutes
-- `/api/cron/daily-episodes` once a day, after midnight UTC
+- `/api/cron/poll-mentions` every minute
+- `/api/cron/flash-worker` every minute
+- `/api/cron/daily-episodes` once a day, only if `DAILY_PERSONAL_ENABLED=true`
 
 `CRON_SECRET` is a header, not a query parameter. If it is unset, both routes return 401. Send either of these:
 
@@ -107,7 +119,20 @@ curl -H "Authorization: Bearer $CRON_SECRET" \
   "https://YOUR_APP/api/cron/daily-episodes?handle=ziying_qi&includeToday=1"
 ```
 
-Vercel Hobby cron runs once a day, which covers the episode job and not the mention poll. Use Supabase `pg_cron` with `pg_net`, or any external cron, for the 2–5 minute poll. Set a spending limit on the X app and the OpenAI account before `X_MOCK` is turned off.
+Vercel Hobby cron runs once a day, which is too slow for mentions and takes. Use Supabase `pg_cron` with `pg_net`, or any external cron, once a minute. Set a spending limit on the X app and the Gemini account before `X_MOCK` is turned off.
+
+```sql
+select cron.schedule(
+  'hypecast-flash-worker',
+  '* * * * *',
+  $$ select net.http_get(
+    url := 'https://YOUR_APP/api/cron/flash-worker',
+    headers := jsonb_build_object('Authorization', 'Bearer YOUR_CRON_SECRET')
+  ); $$
+);
+```
+
+`/admin` shows today's reply, read, and audio counts plus cap alerts. It asks for `CRON_SECRET` once and stores it in an httpOnly cookie. The secret is not accepted in the query string. An alert is written at 70% of the reply cap or the read cap, once per day. Email goes out only when `RESEND_API_KEY` and `ALERT_EMAIL` are both set.
 
 ## Deploy
 

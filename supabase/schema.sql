@@ -125,3 +125,36 @@ alter table public.mentions enable row level security;
 alter table public.episodes enable row level security;
 alter table public.x_bot_state enable row level security;
 alter table public.x_bot_tokens enable row level security;
+
+-- Flash takes. Production applies supabase/migrations/003_flashes.sql.
+create table if not exists public.flashes (
+  id uuid primary key,
+  mention_id text not null unique,
+  x_user_id text not null,
+  handle text not null,
+  conversation_id text,
+  root_post_id text,
+  status text not null,
+  template text,
+  reply_post_id text,
+  error text,
+  attempts integer not null default 0,
+  mention_created_at timestamptz,
+  received_at timestamptz not null default now(),
+  ready_at timestamptz,
+  replied_at timestamptz,
+  claimed_at timestamptz,
+  cached_text jsonb not null default '{}'::jsonb
+);
+
+create table if not exists public.alerts (
+  id uuid primary key,
+  day date not null,
+  kind text not null,
+  message text not null,
+  created_at timestamptz not null default now(),
+  unique (day, kind)
+);
+
+alter table public.flashes enable row level security;
+alter table public.alerts enable row level security;

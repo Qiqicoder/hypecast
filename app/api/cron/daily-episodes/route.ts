@@ -18,6 +18,9 @@ async function run(request: Request) {
   if (!cronAuthorized(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
+  if (process.env.DAILY_PERSONAL_ENABLED !== "true") {
+    return NextResponse.json({ paused: true, episodes: [] })
+  }
   try {
     const url = new URL(request.url)
     const handle = url.searchParams.get("handle")?.trim() || undefined

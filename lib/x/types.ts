@@ -9,6 +9,7 @@ export interface XUser {
   name?: string
   createdAt?: string
   profileImageUrl?: string
+  protected?: boolean
 }
 
 export interface XPost {
@@ -19,6 +20,7 @@ export interface XPost {
   createdAt: string
   referencedTweets?: XReferencedTweet[]
   author?: XUser
+  visibility?: "public" | "protected"
 }
 
 export interface MentionsPage {

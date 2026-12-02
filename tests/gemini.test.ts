@@ -46,7 +46,7 @@ test("gemini script and speech use one key and one multi-speaker request", async
   }
   const wav = await synthesizeGeminiEpisode(script, async (url, init) => {
     bodies.push(String(init?.body ?? ""))
-    assert.match(url, /gemini-3\.8-flash-tts:generateContent/)
+    assert.match(url, /gemini-3\.1-flash-tts-preview:generateContent/)
     assert.equal((init?.headers as Record<string, string>)["x-goog-api-key"], "test-key")
     return json({
       candidates: [

@@ -1,3 +1,6 @@
+import { pacificDay } from "@/lib/flash/limits"
+import { listFlashes } from "@/lib/flash/store"
+import type { FlashJob } from "@/lib/flash/types"
 import { getUserByHandle, listEpisodes, listMentions } from "@/lib/x/store"
 import type { MentionRecord, PersonalEpisode, XUserRecord } from "@/lib/x/types"
 
@@ -6,6 +9,7 @@ export interface PersonalPageData {
   latest: PersonalEpisode | null
   episodes: PersonalEpisode[]
   queue: MentionRecord[]
+  takes: FlashJob[]
 }
 
 export async function getPersonalPage(handle: string): Promise<PersonalPageData | null> {
@@ -17,7 +21,16 @@ export async function getPersonalPage(handle: string): Promise<PersonalPageData 
   const queue = (await listMentions())
     .filter((mention) => mention.xUserId === user.xUserId && mention.status === "queued")
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
-  return { user, latest: episodes[0] ?? null, episodes, queue }
+  const takes = (await listFlashes())
+    .filter((job) => job.xUserId === user.xUserId && (job.template === "t1" || job.template === null))
+    .filter((job) => job.status !== "skipped" && job.status !== "failed")
+    .sort((a, b) => (a.receivedAt < b.receivedAt ? 1 : -1))
+  return { user, latest: episodes[0] ?? null, episodes, queue, takes }
+}
+
+export function takesToday(takes: FlashJob[], now = new Date()): FlashJob[] {
+  const day = pacificDay(now)
+  return takes.filter((job) => pacificDay(new Date(job.receivedAt)) === day)
 }
 
 export async function getPersonalEpisode(handle: string, date: string): Promise<PersonalPageData | null> {

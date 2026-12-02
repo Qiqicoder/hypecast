@@ -39,7 +39,7 @@
   "mentions": [
     {
       "id": "2001",
-      "text": "@HypeCast the failed-run table is the part worth arguing",
+      "text": "@HypeCastAI the failed-run table is the part worth arguing",
       "authorId": "42",
       "conversationId": "9001",
       "dayOffset": -1,
@@ -48,7 +48,7 @@
     },
     {
       "id": "2002",
-      "text": "@HypeCast open weights, closed eval",
+      "text": "@HypeCastAI open weights, closed eval",
       "authorId": "42",
       "conversationId": "9002",
       "dayOffset": -1,
@@ -57,7 +57,7 @@
     },
     {
       "id": "2003",
-      "text": "@HypeCast this lab note",
+      "text": "@HypeCastAI this lab note",
       "authorId": "42",
       "conversationId": "9003",
       "dayOffset": -1,
@@ -66,7 +66,7 @@
     },
     {
       "id": "2004",
-      "text": "@HypeCast one more thread",
+      "text": "@HypeCastAI one more thread",
       "authorId": "42",
       "conversationId": "9004",
       "dayOffset": -1,
@@ -75,7 +75,7 @@
     },
     {
       "id": "2005",
-      "text": "@HypeCast same eval thread again",
+      "text": "@HypeCastAI same eval thread again",
       "authorId": "42",
       "conversationId": "9001",
       "dayOffset": -1,
@@ -84,7 +84,7 @@
     },
     {
       "id": "2006",
-      "text": "@HypeCast I just made this account",
+      "text": "@HypeCastAI I just made this account",
       "authorId": "43",
       "conversationId": "9100",
       "dayOffset": -1,
@@ -93,7 +93,7 @@
     },
     {
       "id": "2007",
-      "text": "@HypeCast no photo on this account",
+      "text": "@HypeCastAI no photo on this account",
       "authorId": "44",
       "conversationId": "9101",
       "dayOffset": -1,
@@ -102,7 +102,7 @@
     },
     {
       "id": "2008",
-      "text": "@HypeCast hello from a plain mention",
+      "text": "@HypeCastAI hello from a plain mention",
       "authorId": "42",
       "conversationId": "2008",
       "dayOffset": -1,
@@ -110,7 +110,7 @@
     },
     {
       "id": "2009",
-      "text": "@HypeCast stop",
+      "text": "@HypeCastAI stop",
       "authorId": "45",
       "conversationId": "9102",
       "dayOffset": -1,
@@ -119,7 +119,7 @@
     },
     {
       "id": "2010",
-      "text": "@HypeCast queue this one for tomorrow",
+      "text": "@HypeCastAI queue this one for tomorrow",
       "authorId": "42",
       "conversationId": "9005",
       "dayOffset": 0,
