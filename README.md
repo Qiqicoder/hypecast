@@ -70,6 +70,7 @@ Optional. Defaults are in `.env.example`.
 | `GEMINI_TTS_MODEL` | `gemini-3.1-flash-tts-preview` | Multi-speaker speech. Falls back to `gemini-2.5-flash-preview-tts` on 429, 503, or a missing model. |
 | `FREE_FLASHES_PER_DAY` | `3` | Takes per account. Resets at midnight Pacific. |
 | `FLASH_AUDIO_DAILY_CAP` | `8` | Global voiced takes per Pacific day. Past this, the take is transcript-only. |
+| `DAILY_AUDIO_CAP` | `2` | Voiced public daily episodes per Pacific day. Separate from takes. Past this, the episode is transcript-only. |
 | `X_REPLY_DAILY_CAP` | `60` | Global replies per Pacific day. An ack and a ready reply each count. Only a successful post counts. |
 | `READY_REPLY_ENABLED` | on | `false` keeps the instant reply and skips the ready ping. |
 | `X_READ_DAILY_CAP` | `100` | Read budget used for the 70% alert. |
@@ -96,7 +97,7 @@ Optional. Defaults are in `.env.example`.
 | `DASHSCOPE_API_KEY` and `QWEN_TTS_*` | | Reserved for Qwen3-TTS. |
 | `MINIMAX_API_KEY` and `MINIMAX_TTS_*` | | Reserved for MiniMax. |
 
-User access tokens expire in about two hours. Before expiry, and once after a 401, the app posts to `https://api.x.com/2/oauth2/token` with `grant_type=refresh_token` and HTTP Basic auth (`X_CLIENT_ID`:`X_CLIENT_SECRET`). Both the new access token and the rotated refresh token are saved. Apply `supabase/migrations/002_x_oauth2.sql` before the first live reply, `supabase/migrations/003_flashes.sql` before the first take, and `supabase/migrations/004_take_replies.sql` before the two-reply flow. When Supabase is configured it is the only store for takes, daily counters, the stop list, and mention dedupe. The JSON files are for local demo mode. A new database can run `supabase/schema.sql` instead. The claim function in that migration is the production lock. Local demo mode uses a JSON file.
+User access tokens expire in about two hours. Before expiry, and once after a 401, the app posts to `https://api.x.com/2/oauth2/token` with `grant_type=refresh_token` and HTTP Basic auth (`X_CLIENT_ID`:`X_CLIENT_SECRET`). Both the new access token and the rotated refresh token are saved. Apply `supabase/migrations/002_x_oauth2.sql` before the first live reply, `supabase/migrations/003_flashes.sql` before the first take, `supabase/migrations/004_take_replies.sql` before the two-reply flow, and `supabase/migrations/005_daily.sql` before the first public daily episode. When Supabase is configured it is the only store for takes, daily counters, the stop list, and mention dedupe. The JSON files are for local demo mode. A new database can run `supabase/schema.sql` instead. The claim function in that migration is the production lock. Local demo mode uses a JSON file.
 
 ## Cron
 
@@ -131,6 +132,15 @@ select cron.schedule(
     headers := jsonb_build_object('Authorization', 'Bearer YOUR_CRON_SECRET')
   ); $$
 );
+```
+
+`/api/admin/daily` publishes one public episode for a date. It does not post to X. `"dryRun": true` returns the script and skips speech. `"overwrite": true` replaces that date. `"fallback": true` keeps the top 4 by debate score. `/d` opens the latest episode, and `/admin/daily` lists the submitted stories.
+
+```bash
+curl -X POST https://YOUR_APP/api/admin/daily \
+  -H "Authorization: Bearer $CRON_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"date":"2026-12-02","dryRun":true,"stories":[{"title":"Dots go global","why_today":"Plus rollout this morning.","pro":"A default-on assistant can finish work before you ask.","con":"Enabled by default is the permission fight.","story_score":80.6,"primary_source_url":"https://openai.com/index/bringing-dots-to-more-people-in-chatgpt/"},{"title":"Open weights","why_today":"The weights shipped.","pro":"Anyone can check the model.","con":"Open weights are not an open eval.","story_score":70,"primary_source_url":"https://example.com/weights"}]}'
 ```
 
 `/admin` shows today's reply, read, and audio counts plus cap alerts. It asks for `CRON_SECRET` once and stores it in an httpOnly cookie. The secret is not accepted in the query string. An alert is written at 70% of the reply cap or the read cap, once per day. Email goes out only when `RESEND_API_KEY` and `ALERT_EMAIL` are both set.
