@@ -1,7 +1,16 @@
 import type { Script } from "@/lib/types"
 import type { FailReason } from "@/lib/flash/templates"
 
-export type FlashStatus = "queued" | "writing" | "voicing" | "ready" | "replied" | "failed" | "skipped"
+export type FlashStatus =
+  | "queued"
+  | "reading"
+  | "writing"
+  | "voicing"
+  | "almost_ready"
+  | "ready"
+  | "replied"
+  | "failed"
+  | "skipped"
 
 export type FlashTemplate = "t1" | "t2" | "t3" | "t4" | "d1" | "s1"
 
@@ -19,6 +28,11 @@ export interface FlashCache {
   audioUrl?: string
   transcriptOnly?: boolean
   reason?: FailReason
+  ackAttempts?: number
+  readyAttempts?: number
+  ackNextAt?: string | null
+  readyNextAt?: string | null
+  suppressReady?: boolean
 }
 
 export interface FlashJob {
@@ -30,7 +44,8 @@ export interface FlashJob {
   rootPostId: string | null
   status: FlashStatus
   template: FlashTemplate | null
-  replyPostId: string | null
+  ackReplyPostId: string | null
+  readyReplyPostId: string | null
   error: string | null
   attempts: number
   mentionCreatedAt: string
@@ -38,6 +53,7 @@ export interface FlashJob {
   readyAt: string | null
   repliedAt: string | null
   claimedAt: string | null
+  updatedAt: string
   cachedText: FlashCache
 }
 

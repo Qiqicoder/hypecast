@@ -156,5 +156,19 @@ create table if not exists public.alerts (
   unique (day, kind)
 );
 
+alter table public.flashes add column if not exists ack_reply_post_id text;
+alter table public.flashes add column if not exists ready_reply_post_id text;
+alter table public.flashes add column if not exists updated_at timestamptz;
+
+create table if not exists public.flash_usage (
+  day date primary key,
+  replies integer not null default 0,
+  reads integer not null default 0,
+  audio integer not null default 0,
+  users jsonb not null default '[]'::jsonb,
+  alerted jsonb not null default '[]'::jsonb
+);
+
 alter table public.flashes enable row level security;
 alter table public.alerts enable row level security;
+alter table public.flash_usage enable row level security;
