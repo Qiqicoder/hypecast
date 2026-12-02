@@ -172,3 +172,25 @@ create table if not exists public.flash_usage (
 alter table public.flashes enable row level security;
 alter table public.alerts enable row level security;
 alter table public.flash_usage enable row level security;
+
+-- Public daily episodes. Production applies supabase/migrations/005_daily.sql.
+create table if not exists public.daily_episodes (
+  id text primary key,
+  date date not null unique,
+  status text not null,
+  title text,
+  subtitle text,
+  script jsonb,
+  chapters jsonb not null default '[]'::jsonb,
+  stories jsonb not null default '[]'::jsonb,
+  audio_url text,
+  transcript_only boolean not null default false,
+  error text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  ready_at timestamptz,
+  claimed_at timestamptz,
+  voiced_at timestamptz
+);
+
+alter table public.daily_episodes enable row level security;

@@ -13,6 +13,11 @@ export function audioCap(): number {
   return intEnv("FLASH_AUDIO_DAILY_CAP", 8)
 }
 
+/** Public daily episodes only. Separate from the per-take audio cap. */
+export function dailyAudioCap(): number {
+  return intEnv("DAILY_AUDIO_CAP", 2)
+}
+
 export function replyCap(): number {
   return intEnv("X_REPLY_DAILY_CAP", 60)
 }

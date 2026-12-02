@@ -59,6 +59,54 @@ export async function synthesizeGeminiEpisode(script: Script, fetchImpl: FetchLi
   return wavs.length === 1 ? wavs[0]! : concatWav(wavs)
 }
 
+/** One call for the whole episode. Split only after a length error, and stop at `maxCalls`. */
+export async function synthesizeGeminiEpisodeBudget(
+  script: Script,
+  maxCalls = 4,
+  fetchImpl: FetchLike = fetch,
+): Promise<Buffer> {
+  if (!hasGeminiKey()) throw new Error("GEMINI_API_KEY is not set.")
+  let calls = 0
+  let model = geminiTtsModel()
+  const speak = async (lines: ScriptLine[]): Promise<Buffer> => {
+    if (calls >= maxCalls) throw new Error("TTS call budget spent.")
+    const current = model
+    calls += 1
+    try {
+      return await speakChunk(lines, current, fetchImpl)
+    } catch (error) {
+      if (current !== geminiTtsFallbackModel() && shouldFallback(error) && calls < maxCalls) {
+        model = geminiTtsFallbackModel()
+        calls += 1
+        return await speakChunk(lines, model, fetchImpl)
+      }
+      throw clarifyGeminiError(error)
+    }
+  }
+  try {
+    return await speak(script.lines)
+  } catch (error) {
+    if (!isLengthError(error) || calls >= maxCalls) throw error instanceof Error ? error : new Error("Gemini speech failed.")
+    const chunks = splitEven(script.lines, maxCalls - calls)
+    const wavs: Buffer[] = []
+    for (const lines of chunks) wavs.push(await speak(lines))
+    return wavs.length === 1 ? wavs[0]! : concatWav(wavs)
+  }
+}
+
+function isLengthError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : ""
+  return /too long|payload|token|exceeds|size limit|request too large/i.test(message)
+}
+
+function splitEven(lines: ScriptLine[], parts: number): ScriptLine[][] {
+  const count = Math.max(1, Math.min(parts, lines.length))
+  const size = Math.ceil(lines.length / count)
+  const chunks: ScriptLine[][] = []
+  for (let index = 0; index < lines.length; index += size) chunks.push(lines.slice(index, index + size))
+  return chunks
+}
+
 async function speakChunk(lines: ScriptLine[], model: string, fetchImpl: FetchLike): Promise<Buffer> {
   const text = lines.map(dialogueLine).join("")
   const response = await fetchImpl(`${ENDPOINT}/${model}:generateContent`, {

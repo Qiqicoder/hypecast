@@ -1,16 +1,18 @@
 import { Suspense } from "react"
+import { DailyHome } from "@/components/daily-home"
 import { DemoEpisode } from "@/components/demo-episode"
 import { Studio } from "@/components/studio"
+import { getLatestReadyDaily } from "@/lib/daily/store"
 import { demoHandle, getPersonalPage } from "@/lib/x/page-data"
 
 export const dynamic = "force-dynamic"
 
 export default async function HomePage() {
   const handle = demoHandle()
-  const data = await getPersonalPage(handle)
+  const [daily, data] = await Promise.all([getLatestReadyDaily().catch(() => null), getPersonalPage(handle)])
   return (
     <>
-      <DemoEpisode handle={handle} data={data} />
+      {daily ? <DailyHome episode={daily} /> : <DemoEpisode handle={handle} data={data} />}
       <Suspense fallback={<StudioFallback />}>
         <Studio />
       </Suspense>
