@@ -10,7 +10,7 @@ Reply or quote-post [@HypeCastAI](https://x.com/HypeCastAI) under a thread.
 
 1. A poll sees the mention. It does not reply yet.
 2. A worker claims one take, reads the root post and up to ten replies, and writes a 60-second debate. Hype makes the case. Hold on pushes back.
-3. When the take is ready, one reply links to `/u/<handle>/f/<id>`. The page plays the audio, or shows the transcript if audio is unavailable. Every claim links back to the post.
+3. As soon as the take exists, one reply links to `/e/<id>`. The same page shows the queue, then becomes the player. A second reply lands when it is ready. `/u/<handle>/f/<id>` redirects there.
 
 A free account gets 3 takes a day. The count resets at midnight Pacific Time. The 3rd reply says so when the line still fits. A 4th mention that day gets one limit reply, then silence until tomorrow. A bare @ with no thread gets one explanation, ever. `stop` gets one reply and then silence. A duplicate thread points at the take already made. A failed, protected, deleted, or non-English thread gets one reply and does not use a take.
 
@@ -70,7 +70,8 @@ Optional. Defaults are in `.env.example`.
 | `GEMINI_TTS_MODEL` | `gemini-3.1-flash-tts-preview` | Multi-speaker speech. Falls back to `gemini-2.5-flash-preview-tts` on 429, 503, or a missing model. |
 | `FREE_FLASHES_PER_DAY` | `3` | Takes per account. Resets at midnight Pacific. |
 | `FLASH_AUDIO_DAILY_CAP` | `8` | Global voiced takes per Pacific day. Past this, the take is transcript-only. |
-| `X_REPLY_DAILY_CAP` | `25` | Global replies per Pacific day. Past this, the take stays ready and the reply waits. |
+| `X_REPLY_DAILY_CAP` | `60` | Global replies per Pacific day. An ack and a ready reply each count. Only a successful post counts. |
+| `READY_REPLY_ENABLED` | on | `false` keeps the instant reply and skips the ready ping. |
 | `X_READ_DAILY_CAP` | `100` | Read budget used for the 70% alert. |
 | `FLASH_MAX_USERS_PER_DAY` | `5` | Distinct accounts that can start a take today. Others are logged and skipped. |
 | `X_REPLIES_ENABLED` | `true` | `false` logs the reply and does not post it. |
@@ -95,13 +96,13 @@ Optional. Defaults are in `.env.example`.
 | `DASHSCOPE_API_KEY` and `QWEN_TTS_*` | | Reserved for Qwen3-TTS. |
 | `MINIMAX_API_KEY` and `MINIMAX_TTS_*` | | Reserved for MiniMax. |
 
-User access tokens expire in about two hours. Before expiry, and once after a 401, the app posts to `https://api.x.com/2/oauth2/token` with `grant_type=refresh_token` and HTTP Basic auth (`X_CLIENT_ID`:`X_CLIENT_SECRET`). Both the new access token and the rotated refresh token are saved. Apply `supabase/migrations/002_x_oauth2.sql` before the first live reply, and `supabase/migrations/003_flashes.sql` before the first take. A new database can run `supabase/schema.sql` instead. The claim function in that migration is the production lock. Local demo mode uses a JSON file.
+User access tokens expire in about two hours. Before expiry, and once after a 401, the app posts to `https://api.x.com/2/oauth2/token` with `grant_type=refresh_token` and HTTP Basic auth (`X_CLIENT_ID`:`X_CLIENT_SECRET`). Both the new access token and the rotated refresh token are saved. Apply `supabase/migrations/002_x_oauth2.sql` before the first live reply, `supabase/migrations/003_flashes.sql` before the first take, and `supabase/migrations/004_take_replies.sql` before the two-reply flow. When Supabase is configured it is the only store for takes, daily counters, the stop list, and mention dedupe. The JSON files are for local demo mode. A new database can run `supabase/schema.sql` instead. The claim function in that migration is the production lock. Local demo mode uses a JSON file.
 
 ## Cron
 
 Both routes accept GET and POST.
 
-- `/api/cron/poll-mentions` every minute
+- `/api/cron/poll-mentions` every minute. Each run also rechecks every 15 seconds for about 45 seconds, and starts the worker as soon as it inserts a take.
 - `/api/cron/flash-worker` every minute
 - `/api/cron/daily-episodes` once a day, only if `DAILY_PERSONAL_ENABLED=true`
 

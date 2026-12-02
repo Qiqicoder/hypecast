@@ -1,0 +1,97 @@
+import { takeUrl } from "@/lib/flash/templates"
+import type { FailReason } from "@/lib/flash/templates"
+import type { FlashJob, FlashStatus } from "@/lib/flash/types"
+
+export interface PublicLine {
+  speaker: "hype" | "hold"
+  text: string
+  source_post_id?: string
+  source_url?: string
+}
+
+export interface PublicTake {
+  found: boolean
+  id?: string
+  handle?: string
+  status?: FlashStatus
+  step?: number
+  eta_label?: string
+  title?: string
+  thread?: { author: string; text: string; url: string }
+  script?: { title: string; lines: PublicLine[] }
+  audio_url?: string
+  transcript_only?: boolean
+  reason?: FailReason
+  share_url?: string
+  updated_at?: string
+}
+
+const STEPS: Record<string, { step: number; eta: string }> = {
+  queued: { step: 1, eta: "Usually ready in about 2 minutes." },
+  reading: { step: 2, eta: "About 2 minutes left." },
+  writing: { step: 3, eta: "About a minute left." },
+  voicing: { step: 4, eta: "Less than a minute." },
+  almost_ready: { step: 5, eta: "A few seconds." },
+}
+
+const SKIPPED: FailReason[] = ["protected", "deleted", "non_english"]
+
+export function toPublicTake(job: FlashJob | null): PublicTake {
+  if (!job) return { found: false }
+  const reason = job.cachedText.reason
+  const failed = job.template === "t4" || job.status === "failed" || job.status === "skipped"
+  const status: FlashStatus = failed ? (reason && SKIPPED.includes(reason) ? "skipped" : "failed") : job.status
+  const progressing = !failed && status in STEPS
+  const script = job.cachedText.script
+  const terminal = failed || status === "ready" || status === "replied"
+  const payload: PublicTake = {
+    found: true,
+    id: job.id,
+    handle: job.handle,
+    status,
+    updated_at: job.updatedAt,
+  }
+  if (progressing) {
+    payload.step = STEPS[status]!.step
+    payload.eta_label = STEPS[status]!.eta
+  }
+  if (script?.title) payload.title = script.title
+  if (job.cachedText.root) {
+    payload.thread = {
+      author: job.cachedText.root.author,
+      text: job.cachedText.root.text,
+      url: job.cachedText.root.url,
+    }
+  }
+  if (script && !failed) {
+    payload.script = {
+      title: script.title,
+      lines: script.lines.map((line) => ({
+        speaker: line.speaker === "ren" ? "hold" : "hype",
+        text: line.text,
+        source_post_id: line.sourcePostId,
+        source_url: line.sourceUrl,
+      })),
+    }
+  }
+  if (!failed && job.cachedText.transcriptOnly) payload.transcript_only = true
+  else if (!failed && (job.status === "ready" || job.status === "replied" || job.status === "almost_ready")) {
+    payload.audio_url = job.cachedText.audioUrl || `/api/episodes/${job.id}/audio`
+  }
+  if (failed && reason) payload.reason = reason
+  if (terminal) payload.share_url = takeUrl(job.id)
+  return payload
+}
+
+export function takeOgTitle(job: FlashJob | null): string {
+  if (!job) return "HypeCast"
+  if (job.template === "t4" || job.status === "failed" || job.status === "skipped") return "We couldn't make this take."
+  if (job.status === "ready" || job.status === "replied") {
+    return job.cachedText.script?.title || `@${job.handle}'s take`
+  }
+  return "Being made…"
+}
+
+export function inProgressStatus(status: string | undefined): boolean {
+  return Boolean(status && status in STEPS)
+}

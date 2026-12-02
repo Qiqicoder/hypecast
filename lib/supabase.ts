@@ -4,6 +4,8 @@ import type { Job, StoryCard } from "@/lib/types"
 let client: SupabaseClient | null | undefined
 
 export function getSupabase(): SupabaseClient | null {
+  const injected = (globalThis as { __hypecastSupabase?: SupabaseClient | null }).__hypecastSupabase
+  if (injected !== undefined) return injected
   if (client !== undefined) return client
   const url = process.env.SUPABASE_URL?.trim()
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()

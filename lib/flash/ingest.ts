@@ -7,10 +7,13 @@ import {
   repliesEnabled,
   replyCap,
 } from "@/lib/flash/limits"
-import { addAlert, bumpUsage, insertFlash, listFlashes, usageFor } from "@/lib/flash/store"
+import { deliverReply } from "@/lib/flash/replies"
+import { addAlert, bumpUsage, insertFlash, listFlashes, saveFlash, usageFor } from "@/lib/flash/store"
 import {
   pageUrl,
+  takeUrl,
   templateD1,
+  templateR0,
   templateS1,
   templateT2,
   templateT3,
@@ -62,14 +65,21 @@ export async function ingestFlash(
     return { queued: false, replied: sent }
   }
 
+  const thread = await resolveThread(post, client)
+  if (thread.bare) {
+    if (flashes.some((job) => job.xUserId === author.id && job.template === "t2")) {
+      return { queued: false, replied: false }
+    }
+    const sent = await sendTemplate(client, post.id, templateT2(handle, pageUrl(handle)), "t2", day, handle)
+    if (sent) await insertNotice(post, author, handle, "t2", now)
+    return { queued: false, replied: sent }
+  }
+
   const prior = flashes.find(
-    (job) =>
-      job.xUserId === author.id &&
-      job.conversationId === post.conversationId &&
-      (job.status === "ready" || job.status === "replied" || job.status === "queued" || job.status === "writing" || job.status === "voicing"),
+    (job) => job.xUserId === author.id && job.conversationId === post.conversationId && countsAsTake(job),
   )
   if (prior) {
-    const sent = await sendTemplate(client, post.id, templateD1(handle, pageUrl(handle) + `/f/${prior.id}`), "d1", day, handle)
+    const sent = await sendTemplate(client, post.id, templateD1(handle, takeUrl(prior.id)), "d1", day, handle)
     return { queued: false, replied: sent }
   }
 
@@ -92,16 +102,23 @@ export async function ingestFlash(
     return { queued: false, replied: false }
   }
 
+  const usage = await usageFor(day)
+  if (usage.replies >= replyCap()) {
+    console.info(`Reply cap reached. No take started for @${handle}.`)
+    return { queued: false, replied: false }
+  }
+
   const job: FlashJob = {
     id: crypto.randomUUID(),
     mentionId: post.id,
     xUserId: author.id,
     handle,
     conversationId: post.conversationId,
-    rootPostId: rootId(post),
+    rootPostId: thread.rootId,
     status: "queued",
     template: null,
-    replyPostId: null,
+    ackReplyPostId: null,
+    readyReplyPostId: null,
     error: null,
     attempts: 0,
     mentionCreatedAt: post.createdAt || now.toISOString(),
@@ -109,14 +126,31 @@ export async function ingestFlash(
     readyAt: null,
     repliedAt: null,
     claimedAt: null,
+    updatedAt: now.toISOString(),
     cachedText: {},
   }
   const inserted = await insertFlash(job)
   if (!inserted) return { queued: false, replied: false }
-  await bumpUsage(day, (usage) => {
-    if (!usage.users.includes(author.id)) usage.users.push(author.id)
+  await bumpUsage(day, (row) => {
+    if (!row.users.includes(author.id)) row.users.push(author.id)
   })
-  return { queued: true, replied: false }
+  const ack = await deliverReply({
+    client,
+    mentionId: post.id,
+    text: templateR0(handle, takeUrl(job.id)),
+    handle,
+    now,
+    receivedAt: job.receivedAt,
+    attempts: 0,
+    nextReplyAt: null,
+  })
+  if (ack.id) job.ackReplyPostId = ack.id
+  else {
+    job.cachedText.ackAttempts = ack.attempts
+    job.cachedText.ackNextAt = ack.nextReplyAt
+  }
+  await saveFlash(job)
+  return { queued: true, replied: Boolean(ack.id) }
 }
 
 export async function sendTemplate(
@@ -155,7 +189,8 @@ async function insertNotice(post: XPost, author: XUser, handle: string, template
     rootPostId: rootId(post),
     status: "skipped",
     template,
-    replyPostId: null,
+    ackReplyPostId: null,
+    readyReplyPostId: null,
     error: null,
     attempts: 0,
     mentionCreatedAt: post.createdAt || now.toISOString(),
@@ -163,12 +198,40 @@ async function insertNotice(post: XPost, author: XUser, handle: string, template
     readyAt: null,
     repliedAt: now.toISOString(),
     claimedAt: null,
+    updatedAt: now.toISOString(),
     cachedText: {},
   })
 }
 
+/** Walk past the bot's own replies to the original post. A standalone bot post is a bare @. */
+async function resolveThread(post: XPost, client: XClient): Promise<{ bare: boolean; rootId: string | null }> {
+  const parent = post.referencedTweets?.find((ref) => ref.type === "replied_to" || ref.type === "quoted")
+  if (!parent) return { bare: true, rootId: null }
+  const bot = process.env.X_BOT_USER_ID?.trim()
+  if (!bot) return { bare: false, rootId: parent.id }
+  let current = parent.id
+  for (let hop = 0; hop < 5; hop += 1) {
+    const ancestor = await client.getPost(current)
+    await bumpUsage(pacificDay(new Date()), (usage) => {
+      usage.reads += 1
+    })
+    if (!ancestor) return { bare: false, rootId: current }
+    if (ancestor.authorId !== bot) {
+      const root = ancestor.conversationId || ancestor.id
+      return { bare: false, rootId: root }
+    }
+    const up = ancestor.referencedTweets?.find((ref) => ref.type === "replied_to" || ref.type === "quoted")
+    if (!up) return { bare: true, rootId: null }
+    current = up.id
+  }
+  return { bare: false, rootId: current }
+}
+
 function countsAsTake(job: FlashJob): boolean {
-  return job.template === "t1" || job.template === null && job.status !== "skipped" && job.status !== "failed"
+  if (job.template === "t2" || job.template === "t3" || job.template === "t4" || job.template === "d1" || job.template === "s1") {
+    return false
+  }
+  return job.status !== "skipped" && job.status !== "failed"
 }
 
 function isReplyOrQuote(post: XPost): boolean {

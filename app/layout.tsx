@@ -22,6 +22,7 @@ const display = Newsreader({
 })
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "https://hypecast-zeta.vercel.app"),
   title: {
     default: "HypeCast",
     template: "%s · HypeCast",

@@ -100,25 +100,25 @@ function Takes({ data }: { data: PersonalPageData }) {
         {today.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">No take yet today. Reply under a thread with @HypeCastAI.</p>
         ) : (
-          <TakeList takes={today} handle={data.user.handle} />
+          <TakeList takes={today} />
         )}
       </section>
       {earlier.length > 0 && (
         <section className="mt-8">
           <h2 className="text-sm font-medium">Earlier</h2>
-          <TakeList takes={earlier} handle={data.user.handle} />
+          <TakeList takes={earlier} />
         </section>
       )}
     </>
   )
 }
 
-function TakeList({ takes, handle }: { takes: PersonalPageData["takes"]; handle: string }) {
+function TakeList({ takes }: { takes: PersonalPageData["takes"] }) {
   return (
     <ul className="mt-3 space-y-2">
       {takes.map((take) => (
         <li key={take.id} className="rounded-xl bg-card px-4 py-3 text-sm ring-1 ring-foreground/10">
-          <a className="underline decoration-border underline-offset-4" href={`/u/${handle}/f/${take.id}`}>
+          <a className="underline decoration-border underline-offset-4" href={`/e/${take.id}`}>
             {take.cachedText.script?.title ?? "Take"}
           </a>
           <span className="mt-1 block text-xs text-muted-foreground">

@@ -14,19 +14,25 @@ interface XState {
 const EMPTY: XState = { sinceId: null, users: [], mentions: [], episodes: [] }
 
 export async function getSinceId(): Promise<string | null> {
-  const remote = await remoteSinceId()
-  if (remote !== undefined) return remote
+  const supabase = getSupabase()
+  if (supabase) {
+    const { data, error } = await supabase.from("x_bot_state").select("mentions_since_id").eq("id", "default").maybeSingle()
+    if (error) throw new Error(`Supabase since_id read failed: ${error.message}`)
+    return (data?.mentions_since_id as string | null) ?? null
+  }
   return (await readState()).sinceId
 }
 
 export async function setSinceId(sinceId: string): Promise<void> {
+  const supabase = getSupabase()
+  if (supabase) {
+    const { error } = await supabase.from("x_bot_state").upsert({ id: "default", mentions_since_id: sinceId })
+    if (error) throw new Error(`Supabase since_id write failed: ${error.message}`)
+    return
+  }
   await update((state) => {
     state.sinceId = sinceId
   })
-  const supabase = getSupabase()
-  if (!supabase) return
-  const { error } = await supabase.from("x_bot_state").upsert({ id: "default", mentions_since_id: sinceId })
-  if (error) console.error("Supabase since_id mirror failed:", error.message)
 }
 
 export async function getUserById(xUserId: string): Promise<XUserRecord | null> {
@@ -47,21 +53,23 @@ export async function listUsers(): Promise<XUserRecord[]> {
 }
 
 export async function saveUser(user: XUserRecord): Promise<void> {
+  const supabase = getSupabase()
+  if (supabase) {
+    const { error } = await supabase.from("x_users").upsert({
+      x_user_id: user.xUserId,
+      handle: user.handle,
+      plan: user.plan,
+      unsubscribed_at: user.unsubscribedAt ?? null,
+      created_at: user.createdAt,
+    })
+    if (error) throw new Error(`Supabase user write failed: ${error.message}`)
+    return
+  }
   await update((state) => {
     const index = state.users.findIndex((item) => item.xUserId === user.xUserId)
     if (index >= 0) state.users[index] = user
     else state.users.push(user)
   })
-  const supabase = getSupabase()
-  if (!supabase) return
-  const { error } = await supabase.from("x_users").upsert({
-    x_user_id: user.xUserId,
-    handle: user.handle,
-    plan: user.plan,
-    unsubscribed_at: user.unsubscribedAt ?? null,
-    created_at: user.createdAt,
-  })
-  if (error) console.error("Supabase user mirror failed:", error.message)
 }
 
 export async function getMention(postId: string): Promise<MentionRecord | null> {
@@ -76,22 +84,24 @@ export async function listMentions(): Promise<MentionRecord[]> {
 }
 
 export async function saveMention(mention: MentionRecord): Promise<void> {
+  const supabase = getSupabase()
+  if (supabase) {
+    const { error } = await supabase.from("mentions").upsert({
+      post_id: mention.postId,
+      x_user_id: mention.xUserId,
+      conversation_id: mention.conversationId,
+      status: mention.status,
+      ack_text: mention.ackText ?? null,
+      created_at: mention.createdAt,
+    })
+    if (error) throw new Error(`Supabase mention write failed: ${error.message}`)
+    return
+  }
   await update((state) => {
     const index = state.mentions.findIndex((item) => item.postId === mention.postId)
     if (index >= 0) state.mentions[index] = mention
     else state.mentions.push(mention)
   })
-  const supabase = getSupabase()
-  if (!supabase) return
-  const { error } = await supabase.from("mentions").upsert({
-    post_id: mention.postId,
-    x_user_id: mention.xUserId,
-    conversation_id: mention.conversationId,
-    status: mention.status,
-    ack_text: mention.ackText ?? null,
-    created_at: mention.createdAt,
-  })
-  if (error) console.error("Supabase mention mirror failed:", error.message)
 }
 
 export async function listEpisodes(): Promise<PersonalEpisode[]> {
@@ -120,23 +130,12 @@ export async function saveEpisode(episode: PersonalEpisode): Promise<void> {
   if (error) console.error("Supabase episode mirror failed:", error.message)
 }
 
-async function remoteSinceId(): Promise<string | null | undefined> {
-  const supabase = getSupabase()
-  if (!supabase) return undefined
-  const { data, error } = await supabase.from("x_bot_state").select("mentions_since_id").eq("id", "default").maybeSingle()
-  if (error) {
-    console.error("Supabase since_id read failed:", error.message)
-    return undefined
-  }
-  return (data?.mentions_since_id as string | null) ?? null
-}
-
 async function remoteUsers(): Promise<XUserRecord[] | null> {
   const supabase = getSupabase()
   if (!supabase) return null
   const { data, error } = await supabase.from("x_users").select("*")
-  if (error || !data) return null
-  return data.map((row) => ({
+  if (error) throw new Error(`Supabase user read failed: ${error.message}`)
+  return (data ?? []).map((row) => ({
     xUserId: String(row.x_user_id),
     handle: String(row.handle),
     plan: "free",
@@ -149,8 +148,8 @@ async function remoteMentions(): Promise<MentionRecord[] | null> {
   const supabase = getSupabase()
   if (!supabase) return null
   const { data, error } = await supabase.from("mentions").select("*")
-  if (error || !data) return null
-  return data.map((row) => ({
+  if (error) throw new Error(`Supabase mention read failed: ${error.message}`)
+  return (data ?? []).map((row) => ({
     postId: String(row.post_id),
     xUserId: String(row.x_user_id),
     conversationId: String(row.conversation_id),

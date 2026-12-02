@@ -14,7 +14,12 @@ export function audioCap(): number {
 }
 
 export function replyCap(): number {
-  return intEnv("X_REPLY_DAILY_CAP", 25)
+  return intEnv("X_REPLY_DAILY_CAP", 60)
+}
+
+/** Ready ping (R1 / R1-text). On unless explicitly disabled. R0 still sends. */
+export function readyReplyEnabled(): boolean {
+  return process.env.READY_REPLY_ENABLED !== "false"
 }
 
 export function readCap(): number {
