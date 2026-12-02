@@ -10,5 +10,8 @@ export async function synthesizeLine(text: string, speaker: Speaker, mock: boole
   const provider = ttsProvider()
   if (provider === "qwen") return synthesizeQwen(text, speaker)
   if (provider === "minimax") return synthesizeMinimax(text, speaker)
+  if (provider === "gemini") {
+    throw new Error("Gemini speaks a whole episode at once. Use synthesizeEpisode.")
+  }
   return synthesizeOpenAi(text, speaker)
 }

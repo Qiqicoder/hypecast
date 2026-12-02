@@ -73,7 +73,7 @@ async function processMention(
   }
 
   if (wantsStop(post.text)) {
-    const text = stopAck(handle)
+    const text = stopAck()
     await client.replyTo(post.id, text)
     await remember(post, author, "unsubscribed", createdAt, text, now)
     return { queued: false, replied: true }
@@ -82,13 +82,13 @@ async function processMention(
   await clearUnsubscribe(author, handle)
 
   if (!author || accountTooYoung(author, now)) {
-    const text = youngOrFacelessAck(handle, "young")
+    const text = youngOrFacelessAck("young")
     await client.replyTo(post.id, text)
     await remember(post, author, "skipped_young", createdAt, text)
     return { queued: false, replied: true }
   }
   if (!hasAvatar(author)) {
-    const text = youngOrFacelessAck(handle, "avatar")
+    const text = youngOrFacelessAck("avatar")
     await client.replyTo(post.id, text)
     await remember(post, author, "skipped_no_avatar", createdAt, text)
     return { queued: false, replied: true }

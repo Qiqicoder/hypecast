@@ -1,7 +1,8 @@
-import { openaiBaseUrl, scriptModel } from "@/lib/config"
+import { llmProvider, openaiBaseUrl, scriptModel } from "@/lib/config"
 import type { Language, Script } from "@/lib/types"
 import { buildMockScript } from "@/lib/script/mock"
 import { parseScript } from "@/lib/script/parse"
+import { generateGeminiScript } from "@/lib/script/gemini"
 import { citeAddendum, systemPrompt, userPrompt } from "@/lib/script/prompts"
 
 export interface ScriptSource {
@@ -20,6 +21,7 @@ export async function generateScript(input: {
   sources?: ScriptSource[]
 }): Promise<Script> {
   if (input.mock) return buildMockScript(input)
+  if (llmProvider() === "gemini") return generateGeminiScript(input)
   if (!process.env.OPENAI_API_KEY) {
     throw new Error("OPENAI_API_KEY is not set.")
   }

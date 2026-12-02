@@ -18,9 +18,9 @@ The homepage plays a daily hot-topics demo above the studio, for the handle in `
 
 ## Stack
 
-Next.js 15 (App Router, TypeScript, Tailwind), Supabase (Postgres and Storage), OpenAI (`gpt-4o-mini` for the script, `gpt-4o-mini-tts` for the two voices), the X API v2 with OAuth 2.0 user tokens, and Vercel.
+Next.js 15 (App Router, TypeScript, Tailwind), Supabase (Postgres and Storage), Google Gemini on the free tier (`gemini-3.5-flash` for the script, `gemini-3.8-flash-tts` for both voices in one request), with OpenAI as the other provider (`gpt-4o-mini` and `gpt-4o-mini-tts`), the X API v2 with OAuth 2.0 user tokens, and Vercel.
 
-`gpt-4o-mini-tts` retires on 2027-01-06. `gpt-4o-mini` retires on 2027-01-14. Both names are environment variables.
+Gemini is the default when `GEMINI_API_KEY` is set. Otherwise the app uses OpenAI. `gpt-4o-mini-tts` retires on 2027-01-06. `gpt-4o-mini` retires on 2027-01-14. Model names are environment variables.
 
 ## Local setup
 
@@ -45,7 +45,8 @@ Required on Vercel for the live bot. Leave the X and OpenAI values empty for loc
 
 | Variable | Required | Role |
 | --- | --- | --- |
-| `OPENAI_API_KEY` | Live speech | Scripts and OpenAI voices. Empty keeps demo mode. |
+| `GEMINI_API_KEY` | Live speech | Default script and voice provider. Empty falls through to OpenAI, then demo mode. |
+| `OPENAI_API_KEY` | Live speech | Used when Gemini is unset, or when a provider is set to `openai`. |
 | `SUPABASE_URL` | Live bot | Postgres and Storage. Jobs, episodes, and rotated X tokens survive across instances. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Live bot | Server only. Never expose it to the browser. |
 | `APP_URL` | Live bot | Public origin, no trailing slash. Written into the ack. |
@@ -61,18 +62,23 @@ Optional. Defaults are in `.env.example`.
 
 | Variable | Default | Role |
 | --- | --- | --- |
+| `LLM_PROVIDER` | `gemini` if `GEMINI_API_KEY` is set, else `openai` | `gemini` or `openai`. |
+| `TTS_PROVIDER` | same rule as `LLM_PROVIDER` | `gemini`, `openai`, `qwen`, or `minimax`. Qwen and MiniMax are stubs. |
+| `GEMINI_MODEL` | `gemini-3.5-flash` | Script model. Unavailable models fall back to `gemini-3.5-flash-lite`. |
+| `GEMINI_TTS_MODEL` | `gemini-3.8-flash-tts` | Multi-speaker speech. Falls back to `gemini-3.8-flash-lite-tts`. |
+| `GEMINI_TTS_VOICE_HOST` | `Kore` | Mira. |
+| `GEMINI_TTS_VOICE_SKEPTIC` | `Puck` | Ren. |
 | `OPENAI_MODEL` | `gpt-4o-mini` | Chat model. |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | API origin. |
 | `OPENAI_TTS_MODEL` | `gpt-4o-mini-tts` | Speech model. |
-| `OPENAI_TTS_VOICE_HOST` | `coral` | Mira. |
-| `OPENAI_TTS_VOICE_SKEPTIC` | `ash` | Ren. |
-| `TTS_PROVIDER` | `openai` | `qwen` and `minimax` are configured stubs. |
+| `OPENAI_TTS_VOICE_HOST` | `coral` | Mira, when OpenAI speaks. |
+| `OPENAI_TTS_VOICE_SKEPTIC` | `ash` | Ren, when OpenAI speaks. |
 | `SUPABASE_AUDIO_BUCKET` | `hypecast-audio` | Private bucket for MP3s. |
 | `HYPECAST_DEMO_HANDLE` | `alice` | Homepage demo episode. |
 | `PERSONAL_EPISODE_LANGUAGE` | `en` | Language of episodes built from X. `en` or `zh`. |
 | `X_API_BASE_URL` | `https://api.x.com` | X API origin. |
 | `X_MOCK` | on, if no bearer token | `1` forces the fixture. Leave unset in production. |
-| `HYPECAST_MOCK` | on, if no OpenAI key | `1` forces template scripts and tones. |
+| `HYPECAST_MOCK` | on, if neither Gemini nor OpenAI key is set | `1` forces template scripts and tones. |
 | `HYPECAST_DATA_DIR` | `/tmp/hypecast` | Local store when Supabase is unset. |
 | `FFMPEG_PATH` | `ffmpeg` on `PATH` | Inserts pauses. Without it, MP3s are concatenated as bytes. |
 | `DASHSCOPE_API_KEY` and `QWEN_TTS_*` | | Reserved for Qwen3-TTS. |
@@ -94,11 +100,18 @@ curl -H "Authorization: Bearer $CRON_SECRET" https://YOUR_APP/api/cron/poll-ment
 curl -H "x-cron-secret: $CRON_SECRET" https://YOUR_APP/api/cron/daily-episodes
 ```
 
+To build one person's episode immediately, including threads queued today, pass the handle as a query parameter. The secret stays in the header.
+
+```bash
+curl -H "Authorization: Bearer $CRON_SECRET" \
+  "https://YOUR_APP/api/cron/daily-episodes?handle=ziying_qi&includeToday=1"
+```
+
 Vercel Hobby cron runs once a day, which covers the episode job and not the mention poll. Use Supabase `pg_cron` with `pg_net`, or any external cron, for the 2–5 minute poll. Set a spending limit on the X app and the OpenAI account before `X_MOCK` is turned off.
 
 ## Deploy
 
-The app is a Next.js project. On Vercel, use the Next.js preset, the repository root, `npm install`, and `npm run build` (`next build --turbopack`). No custom output directory. ffmpeg is not on the default image, so pauses between lines are omitted and the MP3 still plays. `/tmp` is local to one instance. Use Supabase before you expect a job or a refreshed X token to survive the next request.
+The app is a Next.js project. On Vercel, use the Next.js preset, the repository root, `npm install`, and `npm run build` (`next build --turbopack`). No custom output directory. ffmpeg is not on the default image. Gemini audio is WAV and does not need it. OpenAI pauses between lines are omitted and the MP3 still plays. `/tmp` is local to one instance. Use Supabase before you expect a job or a refreshed X token to survive the next request.
 
 ## License and credits
 

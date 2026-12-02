@@ -3,6 +3,7 @@ import { concatMp3 } from "@/lib/audio/concat"
 import { fetchArticle } from "@/lib/fetch-article"
 import {
   getJob,
+  readEpisodeAudio,
   readSegment,
   saveJob,
   touchJobLock,
@@ -13,6 +14,7 @@ import {
 import { generateScript } from "@/lib/script/generate"
 import { mirrorJob } from "@/lib/supabase"
 import { synthesizeLine } from "@/lib/tts"
+import { synthesizeGeminiEpisode } from "@/lib/tts/gemini"
 import { loadTone } from "@/lib/tts/tones"
 import type { Job, Language } from "@/lib/types"
 
@@ -160,6 +162,20 @@ async function writeScript(job: Job): Promise<Job> {
 
 async function voiceNext(job: Job): Promise<Job> {
   if (!job.script) throw new Error("There is no script to record.")
+  if (!job.mock && ttsProvider() === "gemini") {
+    const existing = await readEpisodeAudio(job.id)
+    if (!existing || existing.subarray(0, 4).toString() !== "RIFF") {
+      const audio = await synthesizeGeminiEpisode(job.script)
+      await writeEpisodeAudio(job.id, audio)
+    }
+    job.voicedLines = job.script.lines.length
+    job.totalLines = job.script.lines.length
+    job.progress = 90
+    job.stageDetail = "Stitching the episode"
+    job.updatedAt = new Date().toISOString()
+    await saveJob(job)
+    return job
+  }
   const index = job.voicedLines
   const line = job.script.lines[index]
   if (!line) throw new Error("The recording walked past the end of the script.")
@@ -183,6 +199,19 @@ async function voiceNext(job: Job): Promise<Job> {
 
 async function finalize(job: Job): Promise<Job> {
   if (!job.script) throw new Error("There is no script to stitch.")
+  if (!job.mock && ttsProvider() === "gemini") {
+    const existing = await readEpisodeAudio(job.id)
+    if (!existing) throw new Error("Gemini audio is missing.")
+    job.status = "ready"
+    job.progress = 100
+    job.audioBytes = existing.length
+    job.audioUrl = `/api/jobs/${job.id}/audio`
+    job.stageDetail = "Ready to play"
+    job.updatedAt = new Date().toISOString()
+    await saveJob(job)
+    void mirrorJob(job, existing)
+    return job
+  }
   const parts: Buffer[] = []
   for (let index = 0; index < job.script.lines.length; index += 1) {
     const part = await readSegment(job.id, index)

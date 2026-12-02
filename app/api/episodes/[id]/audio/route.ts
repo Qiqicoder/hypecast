@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { audioMeta } from "@/lib/audio/wav"
 import { readEpisodeAudio } from "@/lib/jobs/store"
 
 export const runtime = "nodejs"
@@ -14,12 +15,13 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   }
   if (!audio) return NextResponse.json({ error: "Audio is not ready." }, { status: 404 })
   const download = new URL(request.url).searchParams.get("download") === "1"
+  const meta = audioMeta(audio)
   return new NextResponse(new Uint8Array(audio), {
     headers: {
-      "Content-Type": "audio/mpeg",
+      "Content-Type": meta.contentType,
       "Content-Length": String(audio.length),
       "Cache-Control": "public, max-age=31536000, immutable",
-      "Content-Disposition": `${download ? "attachment" : "inline"}; filename="hypecast-${id}.mp3"`,
+      "Content-Disposition": `${download ? "attachment" : "inline"}; filename="hypecast-${id}.${meta.extension}"`,
     },
   })
 }

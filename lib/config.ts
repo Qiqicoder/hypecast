@@ -1,12 +1,47 @@
-import type { TtsProviderId } from "@/lib/types"
+import type { LlmProviderId, TtsProviderId } from "@/lib/types"
+
+export function hasGeminiKey(): boolean {
+  return Boolean(process.env.GEMINI_API_KEY?.trim())
+}
 
 export function shouldMock(): boolean {
   if (process.env.HYPECAST_MOCK === "1") return true
   if (process.env.HYPECAST_MOCK === "0") return false
-  return !process.env.OPENAI_API_KEY
+  return !process.env.OPENAI_API_KEY?.trim() && !hasGeminiKey()
+}
+
+export function llmProvider(): LlmProviderId {
+  const value = process.env.LLM_PROVIDER?.trim().toLowerCase()
+  if (value === "gemini" || value === "openai") return value
+  return hasGeminiKey() ? "gemini" : "openai"
+}
+
+export function geminiScriptModel(): string {
+  return process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash"
+}
+
+export function geminiScriptFallbackModel(): string {
+  return process.env.GEMINI_MODEL_FALLBACK?.trim() || "gemini-3.5-flash-lite"
+}
+
+export function geminiTtsModel(): string {
+  return process.env.GEMINI_TTS_MODEL?.trim() || "gemini-3.8-flash-tts"
+}
+
+export function geminiTtsFallbackModel(): string {
+  return process.env.GEMINI_TTS_FALLBACK_MODEL?.trim() || "gemini-3.8-flash-lite-tts"
+}
+
+export function geminiVoiceHost(): string {
+  return process.env.GEMINI_TTS_VOICE_HOST?.trim() || "Kore"
+}
+
+export function geminiVoiceSkeptic(): string {
+  return process.env.GEMINI_TTS_VOICE_SKEPTIC?.trim() || "Puck"
 }
 
 export function scriptModel(): string {
+  if (llmProvider() === "gemini") return geminiScriptModel()
   return process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini"
 }
 
@@ -16,26 +51,32 @@ export function openaiBaseUrl(): string {
 
 export function ttsProvider(): TtsProviderId {
   const value = process.env.TTS_PROVIDER?.trim().toLowerCase()
-  if (value === "qwen" || value === "minimax" || value === "openai") return value
-  return "openai"
+  if (value === "gemini" || value === "qwen" || value === "minimax" || value === "openai") return value
+  return hasGeminiKey() ? "gemini" : "openai"
 }
 
 export function ttsModelLabel(): string {
   const provider = ttsProvider()
+  if (provider === "gemini") return geminiTtsModel()
   if (provider === "qwen") return process.env.QWEN_TTS_MODEL?.trim() || "qwen3-tts-flash"
   if (provider === "minimax") return process.env.MINIMAX_TTS_MODEL?.trim() || "speech-02-turbo"
   return process.env.OPENAI_TTS_MODEL?.trim() || "gpt-4o-mini-tts"
 }
 
 export function publicConfig() {
+  const provider = ttsProvider()
   return {
     mock: shouldMock(),
-    ttsProvider: shouldMock() ? "mock" : ttsProvider(),
-    scriptModel: scriptModel(),
+    llmProvider: shouldMock() ? "mock" : llmProvider(),
+    ttsProvider: shouldMock() ? "mock" : provider,
+    scriptModel: shouldMock() ? "demo-template" : scriptModel(),
     ttsModel: shouldMock() ? "demo-tones" : ttsModelLabel(),
-    voices: {
-      mira: process.env.OPENAI_TTS_VOICE_HOST?.trim() || "coral",
-      ren: process.env.OPENAI_TTS_VOICE_SKEPTIC?.trim() || "ash",
-    },
+    voices:
+      provider === "gemini"
+        ? { mira: geminiVoiceHost(), ren: geminiVoiceSkeptic() }
+        : {
+            mira: process.env.OPENAI_TTS_VOICE_HOST?.trim() || "coral",
+            ren: process.env.OPENAI_TTS_VOICE_SKEPTIC?.trim() || "ash",
+          },
   }
 }

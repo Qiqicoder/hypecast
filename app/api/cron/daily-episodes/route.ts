@@ -19,7 +19,10 @@ async function run(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
   try {
-    const result = await buildDailyEpisodes()
+    const url = new URL(request.url)
+    const handle = url.searchParams.get("handle")?.trim() || undefined
+    const includeToday = url.searchParams.get("includeToday") === "1"
+    const result = await buildDailyEpisodes({ handle, includeToday })
     return NextResponse.json(result)
   } catch (error) {
     const message = error instanceof Error ? error.message : "Daily build failed."

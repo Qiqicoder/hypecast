@@ -35,7 +35,8 @@ test("mention ack, daily episode, and /u/handle render", async () => {
 
   const repliesFor = (id: string) => client.replies.filter((reply) => reply.inReplyTo === id)
   assert.equal(repliesFor("2001").length, 1)
-  assert.match(repliesFor("2001")[0]!.text, /@alice Added\. 1 thread in your queue for tomorrow/)
+  assert.match(repliesFor("2001")[0]!.text, /^Added\. 1 thread in your queue for tomorrow/)
+  assert.equal(repliesFor("2001")[0]!.text.startsWith("@"), false)
   assert.match(repliesFor("2001")[0]!.text, /http:\/\/localhost:3000\/u\/alice/)
   assert.match(repliesFor("2001")[0]!.text, /Automated account/)
   assert.match(repliesFor("2002")[0]!.text, /2 threads/)
@@ -45,8 +46,8 @@ test("mention ack, daily episode, and /u/handle render", async () => {
   assert.match(repliesFor("2006")[0]!.text, /30 days old/)
   assert.match(repliesFor("2007")[0]!.text, /profile photo/)
   assert.equal(repliesFor("2008").length, 0)
-  assert.match(repliesFor("2009")[0]!.text, /@carol Stopped/)
-  assert.match(repliesFor("2010")[0]!.text, /@alice Added\. 1 thread/)
+  assert.match(repliesFor("2009")[0]!.text, /^Stopped\./)
+  assert.match(repliesFor("2010")[0]!.text, /^Added\. 1 thread/)
 
   for (const reply of client.replies) {
     assert.equal(repliesFor(reply.inReplyTo).length, 1)
@@ -96,4 +97,10 @@ test("mention ack, daily episode, and /u/handle render", async () => {
   const carol = await getPersonalPage("carol")
   assert.ok(carol?.user.unsubscribedAt)
   assert.equal(carol?.latest, null)
+
+  const forced = await buildDailyEpisodes({ client, now: NOW, handle: "alice", includeToday: true })
+  assert.equal(forced.episodes.length, 1)
+  assert.equal(forced.episodes[0]?.handle, "alice")
+  const after = await getPersonalPage("alice")
+  assert.equal(after?.queue.length, 0)
 })

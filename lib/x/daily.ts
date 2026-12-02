@@ -1,14 +1,12 @@
 import { shouldMock } from "@/lib/config"
-import { concatMp3 } from "@/lib/audio/concat"
 import { writeEpisodeAudio } from "@/lib/jobs/store"
 import { generateScript, type ScriptSource } from "@/lib/script/generate"
-import { synthesizeLine } from "@/lib/tts"
-import { loadTone } from "@/lib/tts/tones"
+import { synthesizeEpisode } from "@/lib/tts/episode"
 import type { Language, Script } from "@/lib/types"
 import { postUrl } from "@/lib/x/fixture"
 import { utcDay } from "@/lib/x/poll"
 import { createXClient } from "@/lib/x/client"
-import { getUserById, listEpisodes, listMentions, saveEpisode, saveMention } from "@/lib/x/store"
+import { getUserByHandle, getUserById, listEpisodes, listMentions, saveEpisode, saveMention } from "@/lib/x/store"
 import type { MentionRecord, PersonalEpisode, XClient, XPost } from "@/lib/x/types"
 
 export interface DailyResult {
@@ -17,13 +15,20 @@ export interface DailyResult {
   episodes: Array<{ id: string; handle: string; date: string; audioUrl: string }>
 }
 
-export async function buildDailyEpisodes(options: { client?: XClient; now?: Date } = {}): Promise<DailyResult> {
+export async function buildDailyEpisodes(
+  options: { client?: XClient; now?: Date; handle?: string; includeToday?: boolean } = {},
+): Promise<DailyResult> {
   const now = options.now ?? new Date()
   const client = options.client ?? createXClient(now)
   const date = utcDay(now.toISOString())
   const sourceDay = previousUtcDay(date)
   const mentions = await listMentions()
-  const queued = mentions.filter((mention) => mention.status === "queued" && utcDay(mention.createdAt) === sourceDay)
+  let queued = mentions.filter((mention) => mention.status === "queued")
+  if (!options.includeToday) queued = queued.filter((mention) => utcDay(mention.createdAt) === sourceDay)
+  if (options.handle) {
+    const user = await getUserByHandle(options.handle)
+    queued = user ? queued.filter((mention) => mention.xUserId === user.xUserId) : []
+  }
   const byUser = new Map<string, MentionRecord[]>()
   for (const mention of queued) {
     const list = byUser.get(mention.xUserId) ?? []
@@ -36,7 +41,7 @@ export async function buildDailyEpisodes(options: { client?: XClient; now?: Date
     const user = await getUserById(xUserId)
     if (!user || user.unsubscribedAt) continue
     const existing = (await listEpisodes()).find((episode) => episode.xUserId === xUserId && episode.date === date)
-    if (existing) {
+    if (existing && !options.includeToday) {
       episodes.push({ id: existing.id, handle: user.handle, date, audioUrl: existing.audioUrl })
       continue
     }
@@ -81,13 +86,7 @@ async function buildOne(
     sources,
   })
   const transcript = citeLines(script, sources)
-  const mock = shouldMock()
-  const parts: Buffer[] = []
-  for (const line of transcript.lines) {
-    parts.push(await synthesizeLine(line.text, line.speaker, mock))
-  }
-  const pause = await loadTone("pause").catch(() => null)
-  const audio = await concatMp3(parts, pause)
+  const audio = await synthesizeEpisode(transcript, shouldMock())
   const id = crypto.randomUUID()
   await writeEpisodeAudio(id, audio)
   const episode: PersonalEpisode = {

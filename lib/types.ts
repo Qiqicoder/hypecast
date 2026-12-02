@@ -1,7 +1,8 @@
 export type Language = "en" | "zh"
 export type Speaker = "mira" | "ren"
 export type JobStatus = "queued" | "scripting" | "voicing" | "ready" | "error"
-export type TtsProviderId = "openai" | "qwen" | "minimax"
+export type TtsProviderId = "gemini" | "openai" | "qwen" | "minimax"
+export type LlmProviderId = "gemini" | "openai"
 export type StorySourceId = "hn" | "rss" | "x" | "sample"
 export type BriefSource = "editorial" | "template" | "model"
 
