@@ -1,0 +1,32 @@
+HypeCast
+Copyright (C) 2026 Ziying Qi
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option) any
+later version. See the LICENSE file.
+
+Third-party credits
+-------------------
+
+hacker-podcast
+Copyright (C) miantiao-me and contributors
+https://github.com/miantiao-me/hacker-podcast
+Licensed under the GNU Affero General Public License v3.0.
+HypeCast adapts its daily-news-to-podcast pipeline: collect stories, write a
+script, synthesize speech per line, concatenate the audio, and publish it.
+
+podcastfy
+Copyright (C) Tharsis Souza and contributors
+https://github.com/souzatharsis/podcastfy
+Licensed under the Apache License, Version 2.0.
+HypeCast borrows two-host dialogue patterns: a summarizer and a questioner,
+a welcome and a goodbye, short turns for TTS, and at least one respectful
+challenge.
+
+open-notebooklm
+Copyright (C) Gabriel Chua and contributors
+https://github.com/gabrielchua/open-notebooklm
+Licensed under the Apache License, Version 2.0.
+HypeCast borrows dialogue patterns: a JSON script, the host opens and closes,
+spoken line length, and a takeaway woven into the ending.

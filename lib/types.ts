@@ -1,0 +1,87 @@
+export type Language = "en" | "zh"
+export type Speaker = "mira" | "ren"
+export type JobStatus = "queued" | "scripting" | "voicing" | "ready" | "error"
+export type TtsProviderId = "openai" | "qwen" | "minimax"
+export type StorySourceId = "hn" | "rss" | "x" | "sample"
+export type BriefSource = "editorial" | "template" | "model"
+
+export interface ScriptLine {
+  speaker: Speaker
+  text: string
+}
+
+export interface Script {
+  title: string
+  language: Language
+  lines: ScriptLine[]
+}
+
+export interface Job {
+  id: string
+  status: JobStatus
+  language: Language
+  title: string
+  sourceUrl?: string
+  sourceText: string
+  storyId?: string
+  script?: Script
+  progress: number
+  stageDetail: string
+  voicedLines: number
+  totalLines: number
+  audioUrl?: string
+  audioBytes?: number
+  provider: TtsProviderId | "mock"
+  mock: boolean
+  error?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface StoryCard {
+  id: string
+  source: StorySourceId
+  title: string
+  url: string
+  discussionUrl?: string
+  text: string
+  brief: Record<Language, string>
+  pros: Record<Language, string[]>
+  cons: Record<Language, string[]>
+  points?: number
+  author?: string
+  collectedAt: string
+  briefSource: BriefSource
+}
+
+export interface StoryFeed {
+  stories: StoryCard[]
+  fetchedAt: string | null
+  liveCount: number
+  warnings: string[]
+}
+
+export interface RawStory {
+  id: string
+  source: Exclude<StorySourceId, "sample">
+  title: string
+  url: string
+  discussionUrl?: string
+  text?: string
+  points?: number
+  author?: string
+}
+
+export function isTerminal(status: JobStatus): boolean {
+  return status === "ready" || status === "error"
+}
+
+export function estimateMinutes(script: Script): number {
+  const body = script.lines.map((line) => line.text).join(" ")
+  if (script.language === "zh") {
+    const chars = body.replace(/\s/g, "").length
+    return Math.max(1, Math.round(chars / 230))
+  }
+  const words = body.split(/\s+/).filter(Boolean).length
+  return Math.max(1, Math.round(words / 155))
+}
