@@ -38,6 +38,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <ContentLanguageProvider>
           <div className="flex min-h-screen flex-col">
             <SiteHeader />
+            {process.env.HYPECAST_PAUSED === "true" && (
+              <p className="bg-primary/15 px-4 py-2 text-center text-sm">
+                HypeCast is paused. Queued takes stay put, and new mentions wait.
+              </p>
+            )}
             <div className="flex-1">{children}</div>
             <SiteFooter />
           </div>

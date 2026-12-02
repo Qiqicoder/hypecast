@@ -4,7 +4,7 @@ import { postUserReply } from "@/lib/x/oauth"
 import type { MentionsPage, XClient, XPost, XReferencedTweet, XReply, XUser } from "@/lib/x/types"
 
 const TWEET_FIELDS = "conversation_id,author_id,referenced_tweets,created_at"
-const USER_FIELDS = "created_at,profile_image_url"
+const USER_FIELDS = "created_at,profile_image_url,protected"
 const EXPANSIONS = "author_id"
 
 export function xMockEnabled(): boolean {
@@ -64,6 +64,7 @@ interface RawUser {
   name?: string
   created_at?: string
   profile_image_url?: string
+  protected?: boolean
 }
 
 class LiveXClient implements XClient {
@@ -162,6 +163,7 @@ function mapUser(user: RawUser): XUser {
     name: user.name,
     createdAt: user.created_at,
     profileImageUrl: user.profile_image_url,
+    protected: user.protected,
   }
 }
 
@@ -174,6 +176,7 @@ function mapTweet(tweet: RawTweet, author?: XUser): XPost {
     createdAt: tweet.created_at ?? new Date().toISOString(),
     referencedTweets: tweet.referenced_tweets,
     author,
+    visibility: author?.protected ? "protected" : undefined,
   }
 }
 

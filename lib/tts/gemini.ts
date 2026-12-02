@@ -6,7 +6,6 @@ import {
   geminiVoiceSkeptic,
   hasGeminiKey,
 } from "@/lib/config"
-import { rateLimitError } from "@/lib/script/gemini"
 import type { Script, ScriptLine } from "@/lib/types"
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
@@ -43,13 +42,17 @@ export async function synthesizeGeminiEpisode(script: Script, fetchImpl: FetchLi
   const chunks = chunkScript(script)
   const wavs: Buffer[] = []
   let model = geminiTtsModel()
-  for (const [index, lines] of chunks.entries()) {
+  for (const lines of chunks) {
     const spoken = await speakChunk(lines, model, fetchImpl).catch(async (error: unknown) => {
-      if (index === 0 && model !== geminiTtsFallbackModel() && isModelMissing(error)) {
+      if (model !== geminiTtsFallbackModel() && shouldFallback(error)) {
         model = geminiTtsFallbackModel()
-        return speakChunk(lines, model, fetchImpl)
+        try {
+          return await speakChunk(lines, model, fetchImpl)
+        } catch (again) {
+          throw clarifyGeminiError(again)
+        }
       }
-      throw error
+      throw clarifyGeminiError(error)
     })
     wavs.push(spoken)
   }
@@ -86,7 +89,6 @@ async function speakChunk(lines: ScriptLine[], model: string, fetchImpl: FetchLi
     }),
     signal: AbortSignal.timeout(60_000),
   })
-  if (response.status === 429) throw await rateLimitError(response)
   if (!response.ok) {
     const detail = (await response.text()).slice(0, 280)
     throw new Error(`Gemini speech request failed (${response.status}). ${detail}`)
@@ -109,9 +111,17 @@ async function speakChunk(lines: ScriptLine[], model: string, fetchImpl: FetchLi
   return pcmToWav(Buffer.concat(pcmParts), sampleRate)
 }
 
-function isModelMissing(error: unknown): boolean {
+function shouldFallback(error: unknown): boolean {
   const message = error instanceof Error ? error.message : ""
-  return /\(404\)|\(400\)/.test(message) && /not found|not supported|unknown model|invalid model/i.test(message)
+  return /\(429\)|\(503\)/.test(message) || (/\(404\)|\(400\)/.test(message) && /not found|not supported|unknown model|invalid model/i.test(message))
+}
+
+function clarifyGeminiError(error: unknown): Error {
+  const message = error instanceof Error ? error.message : "Gemini speech failed."
+  if (/\(429\)/.test(message)) {
+    return new Error("Gemini rate limit (429). The free tier allows about 10 requests a day. Wait and try again later.")
+  }
+  return error instanceof Error ? error : new Error(message)
 }
 
 interface GeminiAudioResponse {

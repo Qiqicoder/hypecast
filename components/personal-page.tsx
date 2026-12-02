@@ -1,5 +1,6 @@
 import React from "react"
-import type { PersonalPageData } from "@/lib/x/page-data"
+import { flashesPerDay } from "@/lib/flash/limits"
+import { takesToday, type PersonalPageData } from "@/lib/x/page-data"
 import { postLink } from "@/lib/x/page-data"
 import type { PersonalEpisode } from "@/lib/x/types"
 
@@ -33,7 +34,7 @@ export function PersonalPageView({
       <h1 className="mt-3 font-heading text-4xl leading-tight md:text-5xl">@{data.user.handle}</h1>
       <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
         {data.user.unsubscribedAt
-          ? "Replies are paused. Reply under a thread to start again."
+          ? "Replies are stopped. This page stays up."
           : "Mira and Ren turn yesterday's threads into one episode. No signup. The voice is AI-generated."}
       </p>
 
@@ -44,6 +45,8 @@ export function PersonalPageView({
           {focusDate ? `No episode on ${focusDate}.` : "The first episode has not been built yet."}
         </p>
       )}
+
+      {!focusDate && <Takes data={data} />}
 
       {!focusDate && (
         <section className="mt-8">
@@ -83,6 +86,47 @@ export function PersonalPageView({
         </section>
       )}
     </main>
+  )
+}
+
+function Takes({ data }: { data: PersonalPageData }) {
+  const today = takesToday(data.takes ?? [])
+  const earlier = (data.takes ?? []).filter((job) => !today.some((item) => item.id === job.id))
+  return (
+    <>
+      <section className="mt-8">
+        <h2 className="text-sm font-medium">Today&apos;s takes</h2>
+        <p className="mt-1 text-xs text-muted-foreground">{today.length} of {flashesPerDay()}</p>
+        {today.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">No take yet today. Reply under a thread with @HypeCastAI.</p>
+        ) : (
+          <TakeList takes={today} handle={data.user.handle} />
+        )}
+      </section>
+      {earlier.length > 0 && (
+        <section className="mt-8">
+          <h2 className="text-sm font-medium">Earlier</h2>
+          <TakeList takes={earlier} handle={data.user.handle} />
+        </section>
+      )}
+    </>
+  )
+}
+
+function TakeList({ takes, handle }: { takes: PersonalPageData["takes"]; handle: string }) {
+  return (
+    <ul className="mt-3 space-y-2">
+      {takes.map((take) => (
+        <li key={take.id} className="rounded-xl bg-card px-4 py-3 text-sm ring-1 ring-foreground/10">
+          <a className="underline decoration-border underline-offset-4" href={`/u/${handle}/f/${take.id}`}>
+            {take.cachedText.script?.title ?? "Take"}
+          </a>
+          <span className="mt-1 block text-xs text-muted-foreground">
+            {take.cachedText.transcriptOnly ? "Audio unavailable" : take.status === "replied" || take.status === "ready" ? "Ready" : "In progress"}
+          </span>
+        </li>
+      ))}
+    </ul>
   )
 }
 

@@ -1,0 +1,50 @@
+export function intEnv(name: string, fallback: number): number {
+  const raw = process.env[name]?.trim()
+  if (!raw) return fallback
+  const value = Number(raw)
+  return Number.isFinite(value) && value >= 0 ? value : fallback
+}
+
+export function flashesPerDay(): number {
+  return intEnv("FREE_FLASHES_PER_DAY", 3)
+}
+
+export function audioCap(): number {
+  return intEnv("FLASH_AUDIO_DAILY_CAP", 8)
+}
+
+export function replyCap(): number {
+  return intEnv("X_REPLY_DAILY_CAP", 25)
+}
+
+export function readCap(): number {
+  return intEnv("X_READ_DAILY_CAP", 100)
+}
+
+export function maxUsersPerDay(): number {
+  return intEnv("FLASH_MAX_USERS_PER_DAY", 5)
+}
+
+export function repliesEnabled(): boolean {
+  return process.env.X_REPLIES_ENABLED !== "false"
+}
+
+export function hypecastPaused(): boolean {
+  return process.env.HYPECAST_PAUSED === "true"
+}
+
+export function pacificDay(now: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now)
+}
+
+export function isEnglishText(text: string): boolean {
+  const letters = [...text].filter((char) => /\p{L}/u.test(char))
+  if (!letters.length) return true
+  const latin = letters.filter((char) => /\p{Script=Latin}/u.test(char)).length
+  return latin / letters.length >= 0.7
+}

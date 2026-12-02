@@ -17,7 +17,7 @@ export function llmProvider(): LlmProviderId {
 }
 
 export function geminiScriptModel(): string {
-  return process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash"
+  return process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite"
 }
 
 export function geminiScriptFallbackModel(): string {
@@ -25,11 +25,11 @@ export function geminiScriptFallbackModel(): string {
 }
 
 export function geminiTtsModel(): string {
-  return process.env.GEMINI_TTS_MODEL?.trim() || "gemini-3.8-flash-tts"
+  return process.env.GEMINI_TTS_MODEL?.trim() || "gemini-3.1-flash-tts-preview"
 }
 
 export function geminiTtsFallbackModel(): string {
-  return process.env.GEMINI_TTS_FALLBACK_MODEL?.trim() || "gemini-3.8-flash-lite-tts"
+  return process.env.GEMINI_TTS_FALLBACK_MODEL?.trim() || "gemini-2.5-flash-preview-tts"
 }
 
 export function geminiVoiceHost(): string {

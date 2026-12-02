@@ -1,11 +1,6 @@
-import {
-  addedAck,
-  duplicateAck,
-  quotaAck,
-  stopAck,
-  wantsStop,
-  youngOrFacelessAck,
-} from "@/lib/x/ack"
+import { ingestFlash } from "@/lib/flash/ingest"
+import { hypecastPaused } from "@/lib/flash/limits"
+import { wantsStop } from "@/lib/x/ack"
 import { createXClient } from "@/lib/x/client"
 import {
   getMention,
@@ -31,6 +26,9 @@ export interface PollResult {
 
 export async function pollMentions(options: { client?: XClient; now?: Date } = {}): Promise<PollResult> {
   const now = options.now ?? new Date()
+  if (hypecastPaused()) {
+    return { scanned: 0, queued: 0, skipped: 0, replies: 0, sinceId: await getSinceId() }
+  }
   const client = options.client ?? createXClient(now)
   const sinceId = await getSinceId()
   const page = await client.getMentions(sinceId ?? undefined)
@@ -64,36 +62,30 @@ async function processMention(
   client: XClient,
   now: Date,
 ): Promise<{ queued: boolean; replied: boolean }> {
-  const handle = (author?.username ?? "user").replace(/^@/, "")
   const createdAt = post.createdAt || now.toISOString()
+  const flash = author ? await ingestFlash(post, author, client, now) : { queued: false, replied: false }
+  await rememberDaily(post, author, createdAt, now)
+  return flash
+}
 
+/** Keeps yesterday's personal-episode queue. Flash owns every public reply. */
+async function rememberDaily(post: XPost, author: XUser | undefined, createdAt: string, now: Date): Promise<void> {
   if (!isReplyOrQuote(post)) {
     await remember(post, author, "skipped_not_reply", createdAt)
-    return { queued: false, replied: false }
+    return
   }
-
   if (wantsStop(post.text)) {
-    const text = stopAck()
-    await client.replyTo(post.id, text)
-    await remember(post, author, "unsubscribed", createdAt, text, now)
-    return { queued: false, replied: true }
+    await remember(post, author, "unsubscribed", createdAt, undefined, now)
+    return
   }
-
-  await clearUnsubscribe(author, handle)
-
   if (!author || accountTooYoung(author, now)) {
-    const text = youngOrFacelessAck("young")
-    await client.replyTo(post.id, text)
-    await remember(post, author, "skipped_young", createdAt, text)
-    return { queued: false, replied: true }
+    await remember(post, author, "skipped_young", createdAt)
+    return
   }
   if (!hasAvatar(author)) {
-    const text = youngOrFacelessAck("avatar")
-    await client.replyTo(post.id, text)
-    await remember(post, author, "skipped_no_avatar", createdAt, text)
-    return { queued: false, replied: true }
+    await remember(post, author, "skipped_no_avatar", createdAt)
+    return
   }
-
   const mentions = await listMentions()
   const duplicate = mentions.some(
     (mention) =>
@@ -102,12 +94,9 @@ async function processMention(
       (mention.status === "queued" || mention.status === "built"),
   )
   if (duplicate) {
-    const text = duplicateAck(handle)
-    await client.replyTo(post.id, text)
-    await remember(post, author, "skipped_duplicate", createdAt, text)
-    return { queued: false, replied: true }
+    await remember(post, author, "skipped_duplicate", createdAt)
+    return
   }
-
   const day = utcDay(createdAt)
   const used = mentions.filter(
     (mention) =>
@@ -116,16 +105,10 @@ async function processMention(
       (mention.status === "queued" || mention.status === "built"),
   ).length
   if (used >= FREE_DAILY_CAP) {
-    const text = quotaAck(handle)
-    await client.replyTo(post.id, text)
-    await remember(post, author, "skipped_quota", createdAt, text)
-    return { queued: false, replied: true }
+    await remember(post, author, "skipped_quota", createdAt)
+    return
   }
-
-  const text = addedAck(handle, used + 1)
-  await client.replyTo(post.id, text)
-  await remember(post, author, "queued", createdAt, text)
-  return { queued: true, replied: true }
+  await remember(post, author, "queued", createdAt)
 }
 
 async function remember(
@@ -160,17 +143,6 @@ async function ensureUser(author: XUser, unsubscribedAt?: string): Promise<XUser
   if (unsubscribedAt) user.unsubscribedAt = unsubscribedAt
   await saveUser(user)
   return user
-}
-
-async function clearUnsubscribe(author: XUser | undefined, handle: string): Promise<void> {
-  if (!author) return
-  const existing = await getUserById(author.id)
-  if (!existing?.unsubscribedAt) {
-    if (!existing) return
-  }
-  if (existing?.unsubscribedAt) {
-    await saveUser({ ...existing, handle, unsubscribedAt: undefined })
-  }
 }
 
 function isReplyOrQuote(post: XPost): boolean {
