@@ -43,3 +43,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local notes and cron secrets live outside this repo. Ignore them if copied in.
+hypecast-notes/
+.cron_secret
