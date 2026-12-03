@@ -56,6 +56,25 @@ export async function readEpisodeAudio(id: string): Promise<Buffer | null> {
   }
 }
 
+export function safeAudioVersion(version: string): string {
+  return version.replace(/[^a-zA-Z0-9_-]/g, "")
+}
+
+export async function writeVersionedEpisodeAudio(id: string, version: string, audio: Buffer): Promise<void> {
+  const file = path.join(audioDir(), `${assertJobId(id)}-${safeAudioVersion(version)}`)
+  await mkdir(path.dirname(file), { recursive: true })
+  await writeFile(file, audio)
+}
+
+export async function readVersionedEpisodeAudio(id: string, version: string): Promise<Buffer | null> {
+  const key = `${assertJobId(id)}-${safeAudioVersion(version)}`
+  try {
+    return await readFile(path.join(audioDir(), key))
+  } catch {
+    return downloadMirroredAudio(key)
+  }
+}
+
 export async function withJobLock<T>(id: string, fn: () => Promise<T>): Promise<T | undefined> {
   const lock = path.join(dataDir(), "locks", assertJobId(id))
   await mkdir(path.dirname(lock), { recursive: true })

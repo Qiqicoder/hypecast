@@ -29,7 +29,7 @@ function database(): Db | null {
 
 export async function listDailyEpisodes(): Promise<DailyEpisode[]> {
   const db = database()
-  if (!db) return readLocal()
+  if (!db) return (await readLocal()).map(normalize)
   const { data, error } = await db.from("daily_episodes").select("*")
   if (error) throw new Error(`Supabase daily read failed: ${error.message}`)
   return ((data as Record<string, unknown>[]) ?? []).map(fromRow)
@@ -37,7 +37,7 @@ export async function listDailyEpisodes(): Promise<DailyEpisode[]> {
 
 export async function getDaily(id: string): Promise<DailyEpisode | null> {
   const db = database()
-  if (!db) return (await readLocal()).find((episode) => episode.id === id) ?? null
+  if (!db) return (await readLocal()).map(normalize).find((episode) => episode.id === id) ?? null
   const { data, error } = await db.from("daily_episodes").select("*").eq("id", id).maybeSingle()
   if (error) throw new Error(`Supabase daily read failed: ${error.message}`)
   return data ? fromRow(data as Record<string, unknown>) : null
@@ -45,7 +45,7 @@ export async function getDaily(id: string): Promise<DailyEpisode | null> {
 
 export async function getDailyByDate(date: string): Promise<DailyEpisode | null> {
   const db = database()
-  if (!db) return (await readLocal()).find((episode) => episode.date === date) ?? null
+  if (!db) return (await readLocal()).map(normalize).find((episode) => episode.date === date) ?? null
   const { data, error } = await db.from("daily_episodes").select("*").eq("date", date).maybeSingle()
   if (error) throw new Error(`Supabase daily read failed: ${error.message}`)
   return data ? fromRow(data as Record<string, unknown>) : null
@@ -76,17 +76,15 @@ export async function dailyVoicesUsed(day: string): Promise<number> {
   return (await listDailyEpisodes()).filter((episode) => episode.voicedAt && pacificDay(new Date(episode.voicedAt)) === day).length
 }
 
-/** Take a queued episode, or one stuck in writing/voicing for 3 minutes. */
+const STALE_MS = 3 * 60 * 1000
+
+/** Claim the pending stage. A claim older than 3 minutes can be taken again. Live fields stay put. */
 export async function claimDaily(id: string, now = new Date()): Promise<DailyEpisode | null> {
   const episode = await getDaily(id)
-  if (!episode || episode.status === "ready" || episode.status === "failed") return null
-  const fresh =
-    (episode.status === "writing" || episode.status === "voicing") &&
-    episode.claimedAt &&
-    now.getTime() - Date.parse(episode.claimedAt) < 3 * 60 * 1000
+  if (!episode?.pendingStage || episode.pendingStage === "failed") return null
+  const fresh = episode.pendingClaimedAt && now.getTime() - Date.parse(episode.pendingClaimedAt) < STALE_MS
   if (fresh) return null
-  episode.status = "writing"
-  episode.claimedAt = now.toISOString()
+  episode.pendingClaimedAt = now.toISOString()
   await saveDaily(episode)
   return episode
 }
@@ -130,11 +128,21 @@ function toRow(episode: DailyEpisode): Record<string, unknown> {
     ready_at: episode.readyAt,
     claimed_at: episode.claimedAt,
     voiced_at: episode.voicedAt,
+    pending_stage: episode.pendingStage,
+    pending_title: episode.pendingTitle,
+    pending_subtitle: episode.pendingSubtitle,
+    pending_script: episode.pendingScript,
+    pending_chapters: episode.pendingChapters,
+    pending_stories: episode.pendingStories,
+    pending_audio_url: episode.pendingAudioUrl,
+    pending_error: episode.pendingError,
+    pending_claimed_at: episode.pendingClaimedAt,
+    pending_voiced_at: episode.pendingVoicedAt,
   }
 }
 
 function fromRow(row: Record<string, unknown>): DailyEpisode {
-  return {
+  return normalize({
     id: String(row.id),
     date: String(row.date).slice(0, 10),
     status: row.status as DailyEpisode["status"],
@@ -151,5 +159,31 @@ function fromRow(row: Record<string, unknown>): DailyEpisode {
     readyAt: row.ready_at ? String(row.ready_at) : null,
     claimedAt: row.claimed_at ? String(row.claimed_at) : null,
     voicedAt: row.voiced_at ? String(row.voiced_at) : null,
+    pendingStage: (row.pending_stage as DailyEpisode["pendingStage"]) ?? null,
+    pendingTitle: String(row.pending_title ?? ""),
+    pendingSubtitle: String(row.pending_subtitle ?? ""),
+    pendingScript: (row.pending_script as DailyEpisode["pendingScript"]) ?? null,
+    pendingChapters: (row.pending_chapters as DailyEpisode["pendingChapters"]) ?? [],
+    pendingStories: (row.pending_stories as DailyEpisode["pendingStories"]) ?? [],
+    pendingAudioUrl: row.pending_audio_url ? String(row.pending_audio_url) : null,
+    pendingError: row.pending_error ? String(row.pending_error) : null,
+    pendingClaimedAt: row.pending_claimed_at ? String(row.pending_claimed_at) : null,
+    pendingVoicedAt: row.pending_voiced_at ? String(row.pending_voiced_at) : null,
+  })
+}
+
+function normalize(episode: DailyEpisode): DailyEpisode {
+  return {
+    ...episode,
+    pendingStage: episode.pendingStage ?? null,
+    pendingTitle: episode.pendingTitle ?? "",
+    pendingSubtitle: episode.pendingSubtitle ?? "",
+    pendingScript: episode.pendingScript ?? null,
+    pendingChapters: episode.pendingChapters ?? [],
+    pendingStories: episode.pendingStories ?? [],
+    pendingAudioUrl: episode.pendingAudioUrl ?? null,
+    pendingError: episode.pendingError ?? null,
+    pendingClaimedAt: episode.pendingClaimedAt ?? null,
+    pendingVoicedAt: episode.pendingVoicedAt ?? null,
   }
 }

@@ -43,6 +43,7 @@ export interface DailyChapter {
 }
 
 export type DailyStatus = "queued" | "writing" | "voicing" | "ready" | "failed"
+export type PendingStage = "script" | "tts" | "upload" | "failed"
 
 export interface DailyEpisode {
   id: string
@@ -61,4 +62,14 @@ export interface DailyEpisode {
   readyAt: string | null
   claimedAt: string | null
   voicedAt: string | null
+  pendingStage: PendingStage | null
+  pendingTitle: string
+  pendingSubtitle: string
+  pendingScript: Script | null
+  pendingChapters: DailyChapter[]
+  pendingStories: DailyStory[]
+  pendingAudioUrl: string | null
+  pendingError: string | null
+  pendingClaimedAt: string | null
+  pendingVoicedAt: string | null
 }

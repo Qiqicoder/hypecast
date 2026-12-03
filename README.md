@@ -67,6 +67,7 @@ Optional. Defaults are in `.env.example`.
 | `LLM_PROVIDER` | `gemini` if `GEMINI_API_KEY` is set, else `openai` | `gemini` or `openai`. |
 | `TTS_PROVIDER` | same rule as `LLM_PROVIDER` | `gemini`, `openai`, `qwen`, or `minimax`. Qwen and MiniMax are stubs. |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Script model. `gemini-3.5-flash` was returning 503. |
+| `GEMINI_FALLBACK_MODELS` | `gemini-2.5-flash` | Tried after the primary model returns 429 or 503 three times. |
 | `GEMINI_TTS_MODEL` | `gemini-3.1-flash-tts-preview` | Multi-speaker speech. Falls back to `gemini-2.5-flash-preview-tts` on 429, 503, or a missing model. |
 | `FREE_FLASHES_PER_DAY` | `3` | Takes per account. Resets at midnight Pacific. |
 | `FLASH_AUDIO_DAILY_CAP` | `8` | Global voiced takes per Pacific day. Past this, the take is transcript-only. |

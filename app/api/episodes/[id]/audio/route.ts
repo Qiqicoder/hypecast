@@ -1,15 +1,16 @@
 import { NextResponse } from "next/server"
 import { audioMeta } from "@/lib/audio/wav"
-import { readEpisodeAudio } from "@/lib/jobs/store"
+import { readEpisodeAudio, readVersionedEpisodeAudio } from "@/lib/jobs/store"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params
+  const version = new URL(request.url).searchParams.get("v")
   let audio: Buffer | null
   try {
-    audio = await readEpisodeAudio(id)
+    audio = version ? await readVersionedEpisodeAudio(id, version) : await readEpisodeAudio(id)
   } catch {
     return NextResponse.json({ error: "Unknown episode." }, { status: 404 })
   }

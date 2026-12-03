@@ -87,10 +87,11 @@ export async function downloadMirroredAudio(id: string): Promise<Buffer | null> 
   return Buffer.from(await data.arrayBuffer())
 }
 
-export async function uploadEpisodeAudio(id: string, audio: Buffer): Promise<void> {
+export async function uploadEpisodeAudio(id: string, audio: Buffer, version?: string): Promise<void> {
   const supabase = getSupabase()
   if (!supabase) return
-  const uploaded = await supabase.storage.from(audioBucket()).upload(`${id}.mp3`, audio, {
+  const safe = version?.replace(/[^a-zA-Z0-9_-]/g, "")
+  const uploaded = await supabase.storage.from(audioBucket()).upload(safe ? `${id}-${safe}.mp3` : `${id}.mp3`, audio, {
     contentType: audio.subarray(0, 4).toString("ascii") === "RIFF" ? "audio/wav" : "audio/mpeg",
     upsert: true,
   })

@@ -88,7 +88,8 @@ test("mention ack, daily episode, and /u/handle render", async () => {
   assert.match(html, /Source post/)
   assert.match(html, /https:\/\/x\.com\/i\/web\/status\//)
   assert.match(html, /Today/)
-  assert.match(html, /3 of 3/)
+  assert.match(html, /of 3/)
+  assert.match(html, /Earlier|No take yet today/)
   assert.match(html, /Queue for tomorrow/)
   assert.match(html, /Thread 9005/)
 

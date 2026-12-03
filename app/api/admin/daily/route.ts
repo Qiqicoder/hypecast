@@ -1,5 +1,5 @@
-import { after, NextResponse } from "next/server"
-import { acceptDaily, dailyPublicUrl, DailyRejected, processDailyEpisode } from "@/lib/daily/publish"
+import { NextResponse } from "next/server"
+import { acceptDaily, dailyPublicUrl, DailyRejected } from "@/lib/daily/publish"
 import type { DailyStoryInput } from "@/lib/daily/types"
 import { cronAuthorized } from "@/lib/x/cron"
 
@@ -15,6 +15,9 @@ export async function POST(request: Request) {
     overwrite?: boolean
     dryRun?: boolean
     fallback?: boolean
+    script?: { title?: string; language?: "en"; lines?: import("@/lib/types").ScriptLine[] }
+    chapters?: import("@/lib/daily/types").DailyChapter[]
+    subtitle?: string
   }
   try {
     body = (await request.json()) as typeof body
@@ -28,6 +31,9 @@ export async function POST(request: Request) {
       overwrite: body.overwrite === true,
       dryRun: body.dryRun === true,
       fallback: body.fallback === true,
+      script: body.script?.lines ? { title: body.script.title ?? "", language: "en", lines: body.script.lines } : undefined,
+      chapters: body.chapters,
+      subtitle: body.subtitle,
     })
     if ("dryRun" in result) {
       return NextResponse.json({
@@ -38,22 +44,13 @@ export async function POST(request: Request) {
         script: result.episode.script,
       })
     }
-    if (result.status === "queued" && process.env.HYPECAST_MOCK !== "1") {
-      const id = result.id
-      try {
-        after(() => {
-          void processDailyEpisode(id)
-        })
-      } catch (error) {
-        console.error("daily after() skipped", error)
-      }
-    }
     return NextResponse.json({
       id: result.id,
       date: result.date,
       status: result.status,
       title: result.title,
       url: dailyPublicUrl(result.date),
+      pendingStage: result.pendingStage,
     })
   } catch (error) {
     if (error instanceof DailyRejected) return NextResponse.json({ error: error.message }, { status: error.status })

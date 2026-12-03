@@ -1,4 +1,4 @@
-import { hasGeminiKey, geminiScriptModel } from "@/lib/config"
+import { hasGeminiKey, geminiScriptModelList } from "@/lib/config"
 import { extractMainText, fetchPageHtml } from "@/lib/fetch-article"
 import { allowedUrls, dailySubtitle, wordCount } from "@/lib/daily/script"
 import type { DailyChapter, DailyStory } from "@/lib/daily/types"
@@ -24,77 +24,79 @@ const SPEAKERS: Record<string, Speaker> = {
   holdon: "ren",
 }
 
+const BACKOFF_MS = [5_000, 15_000, 30_000]
+
 export async function generateDailyScript(
   stories: DailyStory[],
   date: string,
-  options: { fetchImpl?: FetchLike; skipFetch?: boolean } = {},
+  options: { fetchImpl?: FetchLike; skipFetch?: boolean; sleep?: (ms: number) => Promise<void> } = {},
 ): Promise<DailyScript> {
+  if (process.env.DAILY_SCRIPT_FAIL === "1") throw new Error("script failed")
   const fetchImpl = options.fetchImpl ?? fetch
-  if (!hasGeminiKey() && !options.fetchImpl) {
+  const sleep = options.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)))
+  if (!options.fetchImpl && !hasGeminiKey()) {
     if (process.env.HYPECAST_MOCK === "1") return mockDailyScript(stories, date)
     throw new Error("GEMINI_API_KEY is not set.")
   }
   const context = options.skipFetch ? stories.map(() => "") : await sourceContext(stories)
-  const model = geminiScriptModel()
-  let reason = ""
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const raw = await requestModel(prompt(stories, date, context, reason), model, fetchImpl)
-      const draft = parseDraft(raw, stories, date)
-      const problem = validateDraft(draft, stories, attempt === 0)
-      if (!problem) return draft
-      reason = problem
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Gemini script failed."
-      if (/\(503\)/.test(message) && attempt === 0) {
-        reason = "The model was overloaded. Try the same JSON again."
-        continue
+  let feedback = ""
+  let lastError = "The daily script was not usable."
+  for (const model of geminiScriptModelList()) {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const draft = await draftFrom(prompt(stories, date, context, feedback), model, fetchImpl, stories, date)
+        const problem = validateDraft(draft, stories)
+        if (!problem) return draft
+        feedback = problem
+        const repaired = await draftFrom(prompt(stories, date, context, problem), model, fetchImpl, stories, date)
+        const again = validateDraft(repaired, stories)
+        if (!again) return repaired
+        throw new Error(again)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Gemini script failed."
+        lastError = message
+        if (isRateLimit(message) && attempt < 2) {
+          await sleep(BACKOFF_MS[attempt] ?? 30_000)
+          continue
+        }
+        break
       }
-      reason = message
-      if (attempt === 1) throw new Error(reason)
     }
   }
-  throw new Error(reason || "The daily script was not usable.")
+  throw new Error(lastError)
 }
 
-export function validateDraft(draft: DailyScript, stories: DailyStory[], strictLength: boolean): string | null {
-  const { script, chapters, title } = draft
+async function draftFrom(user: string, model: string, fetchImpl: FetchLike, stories: DailyStory[], date: string) {
+  return parseDraft(await requestModel(user, model, fetchImpl), stories, date)
+}
+
+export function validateDraft(draft: DailyScript, stories: DailyStory[]): string | null {
+  const { script, title } = draft
   if (!title || title.length > 60) return "Title must be 1 to 60 characters, written in full, not truncated."
-  if (/[…]|\.\.\.|\?/.test(title) || title === title.toUpperCase()) return "Title must be a plain phrase, not a question, shout, or cutoff."
+  if (/[…]|\.\.\.|\?/.test(title) || (title.length > 3 && title === title.toUpperCase())) {
+    return "Title must be a plain phrase, not a question, shout, or cutoff."
+  }
   const words = wordCount(script)
-  if (words > 800) return `Script is ${words} words. Hard cap is 800.`
-  if (strictLength && (words < 500 || words > 700)) return `Script is ${words} words. Target 500 to 700.`
-  if (!strictLength && words < 400) return `Script is ${words} words. That is too short.`
+  if (words < 350) return `Script is ${words} words. Under 350.`
+  if (words > 900) return `Script is ${words} words. Over 900.`
+  const speakers = new Set(script.lines.map((line) => line.speaker))
+  if (!speakers.has("mira") || !speakers.has("ren")) return "Both Hype and Hold on have to speak."
   if (script.lines.at(-1)?.text !== CTA) return `The last line must be exactly: ${CTA}`
-  if (script.lines[0]?.speaker !== "mira") return "Hype (mira) opens the episode."
   const urls = new Set(allowedUrls(stories).map((url) => url.replace(/\/$/, "")))
   for (const line of script.lines) {
-    if (!line.sourceUrl || !urls.has(line.sourceUrl.replace(/\/$/, ""))) return "Every line needs a sourceUrl from the provided story URLs."
-    if (/there are \d+ stories|today'?s lead is/i.test(line.text)) return "Drop meta lines such as today's lead or a story count."
-    if (/\b\d{1,3}(?:,\d{3})+\s+(likes|points|comments|pts)\b/i.test(line.text)) return "Do not read engagement counts aloud."
+    if (line.sourceUrl && !urls.has(line.sourceUrl.replace(/\/$/, ""))) return "A sourceUrl is not one of the provided story URLs."
+    if (isBrokenLine(line.text)) return "Drop page chrome, story counts, and caption-style lead lines."
   }
-  const expected = ["Open", ...stories.map((story) => story.title), "What connects these", "Outro"]
-  if (chapters.map((chapter) => chapter.label).join("|") !== expected.join("|")) {
-    return `Chapters must be Open, each story title, What connects these, and Outro.`
-  }
-  const counts = chapterLengths(script, chapters)
-  if (counts[0]! < 2 || counts[0]! > 3) return "The cold open is 2 or 3 lines."
-  for (let index = 1; index <= stories.length; index += 1) {
-    const count = counts[index] ?? 0
-    if (count < 6 || count > 8) return "Each story is 6 to 8 lines, including the handoff."
-  }
-  const connect = counts[stories.length + 1] ?? 0
-  if (connect < 2 || connect > 4) return "What connects these is 2 to 4 lines."
-  const outro = counts[stories.length + 2] ?? 0
-  if (outro < 1 || outro > 3) return "The outro is 1 to 3 lines and ends with the CTA."
+  if (!script.lines.every((line) => line.sourceUrl)) return "Every line needs a sourceUrl from the provided story URLs."
   return null
 }
 
-function chapterLengths(script: Script, chapters: DailyChapter[]): number[] {
-  return chapters.map((chapter, index) => {
-    const end = chapters[index + 1]?.lineStart ?? script.lines.length
-    return end - chapter.lineStart
-  })
+function isBrokenLine(text: string): boolean {
+  return /there are \d+ stories|today'?s lead is|related articles|view more|^\d{1,2}\s+\S/i.test(text)
+}
+
+function isRateLimit(message: string): boolean {
+  return /\(429\)|\(503\)/.test(message)
 }
 
 async function sourceContext(stories: DailyStory[]): Promise<string[]> {

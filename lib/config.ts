@@ -20,6 +20,16 @@ export function geminiScriptModel(): string {
   return process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite"
 }
 
+/** Primary model, then GEMINI_FALLBACK_MODELS (default gemini-2.5-flash). */
+export function geminiScriptModelList(): string[] {
+  const primary = geminiScriptModel()
+  const rest = (process.env.GEMINI_FALLBACK_MODELS?.trim() || "gemini-2.5-flash")
+    .split(/[,\s]+/)
+    .map((model) => model.trim())
+    .filter((model) => model && model !== primary)
+  return [primary, ...rest]
+}
+
 export function geminiScriptFallbackModel(): string {
   return process.env.GEMINI_MODEL_FALLBACK?.trim() || "gemini-3.5-flash-lite"
 }

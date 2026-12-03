@@ -10,8 +10,8 @@ import { POST } from "../app/api/admin/daily/route"
 import { generateDailyScript } from "../lib/daily/generate"
 import { dailyOgTitle, wordCount } from "../lib/daily/script"
 import { extractMainText } from "../lib/fetch-article"
-import { processDailyEpisode } from "../lib/daily/publish"
-import { getDailyByDate } from "../lib/daily/store"
+import { advanceDaily, processDailyEpisode } from "../lib/daily/publish"
+import { getDaily, getDailyByDate, saveDaily } from "../lib/daily/store"
 import { synthesizeGeminiEpisodeBudget } from "../lib/tts/gemini"
 import type { Script } from "../lib/types"
 
@@ -115,7 +115,19 @@ test("daily script, publish, caps, and the homepage card", async () => {
   const ready = await processDailyEpisode(body.id)
   assert.equal(ready?.status, "ready")
   assert.equal(ready?.transcriptOnly, false)
-  assert.match(ready?.audioUrl ?? "", /\/api\/episodes\//)
+  assert.match(ready?.audioUrl ?? "", /\/api\/episodes\/.+\/audio\?v=/)
+  const liveUrl = ready?.audioUrl
+  const liveTitle = ready?.title
+  process.env.DAILY_SCRIPT_FAIL = "1"
+  const overwrite = await post({ date: "2026-12-02", overwrite: true, stories })
+  assert.equal(overwrite.status, 200)
+  const broken = await processDailyEpisode((await overwrite.json()).id)
+  delete process.env.DAILY_SCRIPT_FAIL
+  assert.equal(broken?.status, "ready")
+  assert.equal(broken?.audioUrl, liveUrl)
+  assert.equal(broken?.title, liveTitle)
+  assert.equal(broken?.pendingStage, "failed")
+  assert.match(broken?.pendingError ?? "", /script failed/)
 
   const again = await post({ date: "2026-12-02", stories })
   const againBody = await again.json()
@@ -123,13 +135,14 @@ test("daily script, publish, caps, and the homepage card", async () => {
   assert.equal(againBody.status, "ready")
 
   process.env.DAILY_AUDIO_CAP = "0"
-  const capped = await post({ date: "2026-12-03", overwrite: false, stories })
+  const capped = await post({ date: "2026-12-03", stories })
   const cappedBody = await capped.json()
-  const textOnly = await processDailyEpisode(cappedBody.id)
+  const held = await processDailyEpisode(cappedBody.id)
   delete process.env.DAILY_AUDIO_CAP
-  assert.equal(textOnly?.transcriptOnly, true)
-  assert.equal(textOnly?.audioUrl, null)
-  assert.equal(textOnly?.status, "ready")
+  assert.equal(held?.status, "queued")
+  assert.equal(held?.audioUrl, null)
+  assert.equal(held?.pendingStage, "failed")
+  assert.match(held?.pendingError ?? "", /audio cap/)
 
   process.env.HYPECAST_PAUSED = "true"
   const paused = await post({ date: "2026-12-04", stories })
@@ -262,6 +275,98 @@ function goodDraft(dots: string, weights: string) {
   lines.push(line("mira", "Reply @HypeCastAI under any thread.", weights, "outro"))
   return { title: "Open weights and always-on assistants", lines }
 }
+
+test("a stale daily claim is picked up and a supplied script skips Gemini", async () => {
+  const queued = await post({ date: "2026-12-06", stories })
+  const body = await queued.json()
+  const row = await getDaily(body.id)
+  assert.ok(row)
+  row.pendingClaimedAt = new Date(Date.now() - 10 * 60 * 1000).toISOString()
+  await saveDaily(row)
+  const moved = await advanceDaily(body.id)
+  assert.equal(moved?.pendingStage, "tts")
+  assert.equal(moved?.title, "")
+
+  const source = stories[0]!.primary_source_url!
+  const sentence = (speaker: "mira" | "ren", count: number) => ({
+    speaker,
+    text: Array.from({ length: count }, () => "source").join(" "),
+    sourceUrl: source,
+  })
+  const lines = [
+    sentence("mira", 40),
+    sentence("ren", 40),
+    sentence("mira", 40),
+    sentence("ren", 40),
+    sentence("mira", 40),
+    sentence("ren", 40),
+    sentence("mira", 40),
+    sentence("ren", 40),
+    sentence("mira", 40),
+    { speaker: "mira" as const, text: "Reply @HypeCastAI under any thread.", sourceUrl: source },
+  ]
+  const approved = await post({
+    date: "2026-12-07",
+    stories,
+    script: { title: "Approved open weights", lines },
+  })
+  const approvedBody = await approved.json()
+  assert.equal(approvedBody.pendingStage, "tts")
+  const voiced = await processDailyEpisode(approvedBody.id)
+  assert.equal(voiced?.status, "ready")
+  assert.equal(voiced?.title, "Approved open weights")
+  assert.match(voiced?.audioUrl ?? "", /\?v=/)
+  assert.equal(voiced?.script?.lines.some((line) => line.text.startsWith("source source")), true)
+})
+
+test("script 503s fall through to the next Gemini model", async () => {
+  const dots = "https://openai.com/index/bringing-dots-to-more-people-in-chatgpt/"
+  const weights = "https://example.com/weights"
+  let calls = 0
+  const fetchImpl = async (input: string) => {
+    calls += 1
+    if (calls < 4) return new Response("overloaded", { status: 503 })
+    assert.match(String(input), /gemini-2\.5-flash:generateContent/)
+    return new Response(
+      JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(goodDraft(dots, weights)) }] } }] }),
+      { status: 200 },
+    )
+  }
+  const episode = await generateDailyScript(
+    [
+      {
+        title: "Amazon ships open weights",
+        summary: "The weights are public.",
+        debate: "",
+        whyToday: "The weights are public.",
+        pro: "Anyone can check the model.",
+        con: "Open weights are not an open eval.",
+        engagement: "",
+        storyScore: 74,
+        debateWorthiness: 88,
+        estMinutes: 1.5,
+        urls: [weights],
+      },
+      {
+        title: "OpenAI brings Dots to ChatGPT Plus worldwide",
+        summary: "Plus rollout this morning.",
+        debate: "",
+        whyToday: "Plus rollout this morning.",
+        pro: "A default-on assistant can finish work before you ask.",
+        con: "Enabled by default is the permission fight.",
+        engagement: "",
+        storyScore: 80.6,
+        debateWorthiness: 70,
+        estMinutes: 1.5,
+        urls: [dots],
+      },
+    ],
+    "2026-12-02",
+    { fetchImpl: fetchImpl as typeof fetch, skipFetch: true, sleep: async () => undefined },
+  )
+  assert.equal(calls, 4)
+  assert.equal(episode.script.lines.at(-1)?.text, "Reply @HypeCastAI under any thread.")
+})
 
 function post(body: unknown) {
   return POST(
