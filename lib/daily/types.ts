@@ -1,3 +1,5 @@
+import type { ChapterTiming, TranscriptSegment } from "@/lib/audio/timeline"
+
 import type { Script } from "@/lib/types"
 
 export interface DailyStoryInput {
@@ -79,4 +81,9 @@ export interface DailyEpisode {
   pendingVoicedAt: string | null
   pendingDurationSeconds: number | null
   pendingCoverUrl: string | null
+  /** Measured timeline of the delivered audio. See lib/audio/timeline.ts. */
+  transcriptSegments: TranscriptSegment[] | null
+  chapterTimings: ChapterTiming[] | null
+  pendingTranscriptSegments: TranscriptSegment[] | null
+  pendingChapterTimings: ChapterTiming[] | null
 }

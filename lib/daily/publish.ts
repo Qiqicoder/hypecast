@@ -5,7 +5,8 @@ import { claimDaily, dailyVoicesUsed, getDaily, getDailyByDate, getDailyBySlug, 
 import type { DailyEpisode, DailyStory, DailyStoryInput } from "@/lib/daily/types"
 import { dailyAudioCap, hypecastPaused, pacificDay } from "@/lib/flash/limits"
 import { shouldMock } from "@/lib/config"
-import { deliverAudio, mixSpeechSegments } from "@/lib/audio/deliver"
+import { buildMixedWav, buildTranscriptTimeline } from "@/lib/audio/timeline"
+import { deliverAudio, planMixParts, type SpeechGroup } from "@/lib/audio/deliver"
 import { safeAudioVersion, writeVersionedEpisodeAudio } from "@/lib/jobs/store"
 import { uploadEpisodeAudio, uploadEpisodeCover } from "@/lib/supabase"
 import { podcastFormat } from "@/lib/format"
@@ -74,8 +75,16 @@ export async function advanceDaily(id: string, now = new Date()): Promise<DailyE
       const used = await dailyVoicesUsed(pacificDay(now))
       if (used >= dailyAudioCap()) throw new Error("Daily audio cap reached.")
       const spoken = await speakSegments(episode.pendingScript, episode.pendingChapters)
-      const mixed = spoken.every((part) => part.subarray(0, 4).toString("ascii") === "RIFF") ? await mixSpeechSegments(spoken) : spoken[0]!
+      const parts = await planMixParts(spoken)
+      const mixed = parts ? buildMixedWav(parts) : spoken[0]!.audio
       const delivered = await deliverAudio(mixed)
+      const timeline = buildTranscriptTimeline(
+        parts ?? spoken.map((group) => ({ kind: "speech" as const, wav: group.audio, lineStart: group.lineStart, lineEnd: group.lineEnd })),
+        episode.pendingScript.lines,
+        episode.pendingChapters,
+      )
+      episode.pendingTranscriptSegments = timeline.segments
+      episode.pendingChapterTimings = timeline.chapters
       const voicedAt = now.toISOString()
       const version = safeAudioVersion(voicedAt)
       await writeVersionedEpisodeAudio(episode.id, version, delivered.audio)
@@ -178,6 +187,10 @@ function blankPending(
     isSample: sample,
     durationSeconds: null,
     coverUrl: null,
+    transcriptSegments: null,
+    chapterTimings: null,
+    pendingTranscriptSegments: null,
+    pendingChapterTimings: null,
   }
   base.lang = lang
   base.slug = slug
@@ -194,6 +207,8 @@ function blankPending(
   base.pendingVoicedAt = null
   base.pendingDurationSeconds = null
   base.pendingCoverUrl = null
+  base.pendingTranscriptSegments = null
+  base.pendingChapterTimings = null
   if (!existing) base.stories = stories
   return base
 }
@@ -227,11 +242,19 @@ function providedScript(request: DailyRequest, stories: DailyStory[], lang: "en"
   return draft
 }
 
-async function speakSegments(script: DailyScript["script"], chapters: DailyScript["chapters"]): Promise<Buffer[]> {
-  if (shouldMock()) return [await synthesizeEpisode(script, true)]
+async function speakSegments(script: DailyScript["script"], chapters: DailyScript["chapters"]): Promise<SpeechGroup[]> {
+  const lines = script.lines
+  if (shouldMock()) return [{ audio: await synthesizeEpisode(script, true), lineStart: 0, lineEnd: lines.length }]
   const format = podcastFormat()
-  const groups = groupScriptForSpeech(script.lines, chapters, format.tts.dailyMaxCalls, format.tts.maxChunkChars)
-  return synthesizeGeminiGroups(groups, { maxCalls: format.tts.dailyMaxCalls, maxAttempts: format.tts.maxAttempts })
+  const groups = groupScriptForSpeech(lines, chapters, format.tts.dailyMaxCalls, format.tts.maxChunkChars)
+  const audio = await synthesizeGeminiGroups(groups, { maxCalls: format.tts.dailyMaxCalls, maxAttempts: format.tts.maxAttempts })
+  let cursor = 0
+  return audio.map((buffer, index) => {
+    const count = groups[index]?.length ?? 0
+    const lineStart = cursor
+    cursor += count
+    return { audio: buffer, lineStart, lineEnd: index === audio.length - 1 ? lines.length : cursor }
+  })
 }
 
 function swapPending(episode: DailyEpisode, now: Date) {
@@ -246,6 +269,8 @@ function swapPending(episode: DailyEpisode, now: Date) {
   episode.voicedAt = episode.pendingVoicedAt
   episode.durationSeconds = episode.pendingDurationSeconds
   episode.coverUrl = episode.pendingCoverUrl
+  episode.transcriptSegments = episode.pendingTranscriptSegments
+  episode.chapterTimings = episode.pendingChapterTimings
   episode.error = null
   episode.status = "ready"
   episode.readyAt = now.toISOString()

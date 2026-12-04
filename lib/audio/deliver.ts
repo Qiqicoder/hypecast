@@ -4,6 +4,7 @@ import { decodeAudioToWav, encodeWavToCbrMp3 } from "@/lib/audio/concat"
 import { canonicalWav, concatWav, pcmToWav, wavDurationSeconds, wavInfo } from "@/lib/audio/wav"
 import { podcastFormat } from "@/lib/format"
 import { downloadStorageObject } from "@/lib/supabase"
+import { buildMixedWav, type TimelinePart } from "@/lib/audio/timeline"
 
 function shapeBed(wav: Buffer, gain: number, fadeMs: number): Buffer {
   const info = wavInfo(canonicalWav(wav))
@@ -28,23 +29,38 @@ async function bed(name: "intro" | "sting" | "outro"): Promise<Buffer | null> {
   return wav ? canonicalWav(wav) : null
 }
 
-/** Speech segments with a ducked intro bed, a sting between groups, and an outro bed. */
-export async function mixSpeechSegments(segments: Buffer[]): Promise<Buffer> {
-  const wavs = segments.filter((segment) => segment.subarray(0, 4).toString("ascii") === "RIFF").map((segment) => canonicalWav(segment))
-  if (!wavs.length) return segments[0]!
+export interface SpeechGroup {
+  audio: Buffer
+  lineStart: number
+  lineEnd: number
+}
+
+/**
+ * Ordered parts of the delivered episode: intro bed, speech groups with a sting between
+ * them, outro bed. Returns null when the speech is not WAV (no beds are mixed then).
+ */
+export async function planMixParts(groups: SpeechGroup[]): Promise<TimelinePart[] | null> {
+  if (!groups.length || !groups.every((group) => group.audio.subarray(0, 4).toString("ascii") === "RIFF")) return null
   const mix = podcastFormat().mix
   const level = (gain: number) => gain * mix.duck
   const intro = await bed("intro")
   const sting = await bed("sting")
   const outro = await bed("outro")
-  const parts: Buffer[] = []
-  if (intro) parts.push(shapeBed(intro, level(mix.introGain), mix.fadeMs))
-  wavs.forEach((segment, index) => {
-    if (index > 0 && sting) parts.push(shapeBed(sting, level(mix.stingGain), mix.fadeMs))
-    parts.push(segment)
+  const parts: TimelinePart[] = []
+  if (intro) parts.push({ kind: "intro", wav: shapeBed(intro, level(mix.introGain), mix.fadeMs) })
+  groups.forEach((group, index) => {
+    if (index > 0 && sting) parts.push({ kind: "sting", wav: shapeBed(sting, level(mix.stingGain), mix.fadeMs) })
+    parts.push({ kind: "speech", wav: canonicalWav(group.audio), lineStart: group.lineStart, lineEnd: group.lineEnd })
   })
-  if (outro) parts.push(shapeBed(outro, level(mix.outroGain), mix.fadeMs))
-  return parts.length === 1 ? parts[0]! : concatWav(parts)
+  if (outro) parts.push({ kind: "outro", wav: shapeBed(outro, level(mix.outroGain), mix.fadeMs) })
+  return parts
+}
+
+/** Speech segments with a ducked intro bed, a sting between groups, and an outro bed. */
+export async function mixSpeechSegments(segments: Buffer[]): Promise<Buffer> {
+  const parts = await planMixParts(segments.map((audio) => ({ audio, lineStart: 0, lineEnd: 0 })))
+  if (!parts) return segments[0]!
+  return buildMixedWav(parts)
 }
 
 export async function deliverAudio(audio: Buffer): Promise<{ audio: Buffer; durationSeconds: number }> {
