@@ -71,7 +71,7 @@ export function dailyToEpisode(episode: DailyEpisode, shareUrl: string | null, c
 /** Public take JSON → the shared view model. Takes carry no line timing yet, so it is estimated. */
 export function takeToEpisode(take: PublicTake, coverImageId: string | null = null): EpisodeData {
   const id = take.id ?? "take"
-  const rawTitle = take.title || take.script?.title || `@${take.handle}'s take`
+  const rawTitle = take.title || take.script?.title || (take.handle ? `@${take.handle}'s take` : "Your take")
   const title = headline(rawTitle, take.cover_hook)
   const raw = (take.script?.lines ?? []).map((line) => ({
     speaker: line.speaker,
@@ -87,7 +87,7 @@ export function takeToEpisode(take: PublicTake, coverImageId: string | null = nu
   return {
     id,
     kind: "take",
-    eyebrow: `Take for @${take.handle ?? "you"}`,
+    eyebrow: take.handle ? `Take for @${take.handle}` : take.thread_count && take.thread_count > 1 ? `Your take · ${take.thread_count} threads` : "Your take",
     title,
     dek: same(title, rawTitle) ? "" : rawTitle,
     coverTitle: title,

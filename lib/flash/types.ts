@@ -35,6 +35,14 @@ export interface FlashCache {
   ackNextAt?: string | null
   readyNextAt?: string | null
   suppressReady?: boolean
+  /** "web" for takes submitted on /make. Web takes never reply on X. */
+  origin?: "x" | "web"
+  /** Web takes: the X post ids that were submitted, in order (1–3). */
+  webPosts?: string[]
+  /** Web takes: content address of the submission (sha256 of the sorted post ids), for dedupe. */
+  webKey?: string
+  /** Web takes with several links: the threads after the first one. */
+  extraThreads?: Array<{ root: CachedPost; replies: CachedPost[] }>
   /** Line-by-line VoiceStudio progress (pipeline internal). */
   voice?: import("@/lib/tts/line-voice").VoiceBuildState
 }

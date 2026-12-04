@@ -75,6 +75,7 @@ export async function runFlashWorker(options: { client?: XClient; now?: Date } =
 }
 
 async function ensureAck(job: FlashJob, client: XClient, now: Date): Promise<void> {
+  if (job.cachedText.origin === "web") return
   if (job.ackReplyPostId || (job.cachedText.ackAttempts ?? 0) >= 3) return
   if (await stopped(job)) return
   const sent = await deliverReply({
@@ -102,6 +103,7 @@ async function ensureAck(job: FlashJob, client: XClient, now: Date): Promise<voi
 
 async function readThread(job: FlashJob, client: XClient): Promise<void> {
   if (job.cachedText.root || job.cachedText.reason) return
+  if (job.cachedText.origin === "web") return readWebThreads(job, client)
   job.status = "reading"
   await saveFlash(job)
   const root = await client.getPost(job.rootPostId ?? job.conversationId)
@@ -128,6 +130,46 @@ async function readThread(job: FlashJob, client: XClient): Promise<void> {
   await saveFlash(job)
 }
 
+/**
+ * Web takes may carry up to three links. Each is read like a mention thread; a link that is
+ * deleted, protected or not English is dropped, and the take goes ahead with the rest.
+ * Replies are shared out so the script input stays about the size of a single thread.
+ */
+async function readWebThreads(job: FlashJob, client: XClient): Promise<void> {
+  job.status = "reading"
+  await saveFlash(job)
+  const ids = job.cachedText.webPosts?.length ? job.cachedText.webPosts : [job.rootPostId ?? job.conversationId]
+  const perThread = Math.max(3, Math.floor(10 / ids.length))
+  const threads: Array<{ root: CachedPost; replies: CachedPost[] }> = []
+  let firstReason: FailReason | null = null
+  for (const id of ids) {
+    const post = await client.getPost(id)
+    await bumpUsage(pacificDay(new Date(job.receivedAt)), (usage) => {
+      usage.reads += 1
+    })
+    const reason: FailReason | null = !post ? "deleted" : post.visibility === "protected" ? "protected" : contentLanguage(post.text) ? null : "non_english"
+    if (reason || !post) {
+      firstReason = firstReason ?? reason
+      continue
+    }
+    const replies = await client.searchConversation(post.conversationId || post.id, perThread)
+    await bumpUsage(pacificDay(new Date(job.receivedAt)), (usage) => {
+      usage.reads += 1
+    })
+    threads.push({ root: toCached(post), replies: replies.filter((reply) => reply.id !== post.id).slice(0, perThread).map(toCached) })
+  }
+  if (!threads.length) {
+    job.cachedText.reason = firstReason ?? "deleted"
+    return
+  }
+  job.cachedText.language = "en"
+  job.cachedText.root = threads[0]!.root
+  job.cachedText.replies = threads[0]!.replies
+  job.cachedText.extraThreads = threads.slice(1)
+  job.conversationId = threads[0]!.root.id
+  await saveFlash(job)
+}
+
 async function writeScript(job: FlashJob): Promise<void> {
   if (job.cachedText.script) return
   job.status = "writing"
@@ -135,7 +177,12 @@ async function writeScript(job: FlashJob): Promise<void> {
   const title = job.cachedText.root?.text.slice(0, 80) ?? "this thread"
   // Scripts are English only. Non-English threads were already skipped as non_english.
   const language = "en" as const
-  const thread = sources.map((source) => `${source.author}: ${source.text}`).join("\n")
+  const extra = job.cachedText.extraThreads ?? []
+  const thread = extra.length
+    ? threadBlocks(job)
+        .map((block, index) => `Thread ${index + 1} of ${extra.length + 1}:\n${block.map((source) => `${source.author}: ${source.text}`).join("\n")}`)
+        .join("\n\n")
+    : sources.map((source) => `${source.author}: ${source.text}`).join("\n")
   job.cachedText.script = shouldMock()
     ? buildFlashScript({ title, sources, language })
     : await generateFlashScript({ title, text: thread, language, sources })
@@ -222,7 +269,7 @@ async function shipText(job: FlashJob, client: XClient, now: Date): Promise<void
 }
 
 async function sendReady(job: FlashJob, client: XClient, now: Date): Promise<void> {
-  if (job.readyReplyPostId || job.cachedText.suppressReady) return
+  if (job.readyReplyPostId || job.cachedText.suppressReady || job.cachedText.origin === "web") return
   if (await stopped(job)) {
     job.cachedText.suppressReady = true
     await saveFlash(job)
@@ -267,7 +314,7 @@ async function timeoutJob(job: FlashJob, client: XClient, now: Date): Promise<vo
 }
 
 async function sendNotice(job: FlashJob, client: XClient, now: Date, reason: FailReason): Promise<void> {
-  if (job.readyReplyPostId) return
+  if (job.readyReplyPostId || job.cachedText.origin === "web") return
   if (await stopped(job)) {
     job.cachedText.suppressReady = true
     await saveFlash(job)
@@ -304,7 +351,9 @@ async function rememberSecond(job: FlashJob, client: XClient, now: Date, text: s
 }
 
 async function deliverHeld(client: XClient, now: Date): Promise<FlashJob | null> {
-  const held = (await listFlashes()).find((job) => !job.readyReplyPostId && !job.cachedText.suppressReady && needsSecond(job))
+  const held = (await listFlashes()).find(
+    (job) => job.cachedText.origin !== "web" && !job.readyReplyPostId && !job.cachedText.suppressReady && needsSecond(job),
+  )
   if (!held) return null
   if (held.template === "t4" && held.cachedText.reason) {
     await sendNotice(held, client, now, held.cachedText.reason)
@@ -350,6 +399,14 @@ function toCached(post: XPost): CachedPost {
 }
 
 function sourcesOf(job: FlashJob): Array<{ id: string; url: string; author: string; text: string }> {
-  const posts = [job.cachedText.root, ...(job.cachedText.replies ?? [])].filter((post): post is CachedPost => Boolean(post))
-  return posts.map((post) => ({ id: post.id, url: post.url, author: post.author, text: post.text }))
+  return threadBlocks(job).flat()
+}
+
+/** The first thread, then any extra threads a web take brought in. */
+function threadBlocks(job: FlashJob): Array<Array<{ id: string; url: string; author: string; text: string }>> {
+  const asSource = (post: CachedPost) => ({ id: post.id, url: post.url, author: post.author, text: post.text })
+  const first = [job.cachedText.root, ...(job.cachedText.replies ?? [])].filter((post): post is CachedPost => Boolean(post))
+  const blocks = [first.map(asSource)]
+  for (const extra of job.cachedText.extraThreads ?? []) blocks.push([extra.root, ...extra.replies].map(asSource))
+  return blocks.filter((block) => block.length)
 }

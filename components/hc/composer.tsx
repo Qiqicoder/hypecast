@@ -2,6 +2,7 @@
 
 import React from "react"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
+import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useRef, useState } from "react"
 
 interface Parsed {
@@ -10,7 +11,7 @@ interface Parsed {
   author: string
 }
 
-const MAX = 5
+const MAX = 3
 
 function parse(raw: string): { links: Parsed[]; invalid: string[]; duplicates: number } {
   const tokens = raw.split(/[\s,]+/).filter(Boolean)
@@ -49,6 +50,9 @@ export function Composer({ hints = [] }: { hints?: StoryHint[] }) {
   const [submitted, setSubmitted] = useState<Parsed[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [sending, setSending] = useState(false)
+  const router = useRouter()
+  const challenge = useTurnstile()
   const area = useRef<HTMLTextAreaElement | null>(null)
   const parsed = useMemo(() => parse(draft), [draft])
 
@@ -61,12 +65,35 @@ export function Composer({ hints = [] }: { hints?: StoryHint[] }) {
   }, [draft])
   const ready = parsed.links.length > 0 && parsed.invalid.length === 0 && parsed.links.length <= MAX
 
-  const submit = () => {
+  const submit = async () => {
+    if (sending) return
     if (!parsed.links.length) return setError("Paste at least one X post link to get started.")
     if (parsed.invalid.length) return setError("Use full post links like https://x.com/name/status/123. Profiles and other sites aren't supported.")
     if (parsed.links.length > MAX) return setError(`Up to ${MAX} posts at a time.`)
+    if (challenge.enabled && !challenge.token) return setError("One moment, checking you're not a bot…")
     setError(null)
-    setSubmitted(parsed.links)
+    setSending(true)
+    try {
+      const response = await fetch("/api/takes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ urls: parsed.links.map((link) => link.url), turnstileToken: challenge.token ?? undefined }),
+      })
+      const payload = (await response.json().catch(() => ({}))) as { url?: string; error?: string; code?: string }
+      if (response.ok && payload.url) {
+        router.push(payload.url)
+        return
+      }
+      // Web takes switched off: hand the links to X instead.
+      if (payload.code === "disabled" || payload.code === "not_configured") setSubmitted(parsed.links)
+      else setError(payload.error ?? "Something went wrong. Try again in a moment.")
+      setSending(false)
+    } catch {
+      setError("Couldn't reach HypeCast. Check your connection and try again.")
+      setSending(false)
+    } finally {
+      challenge.reset()
+    }
   }
 
   const copyBot = async () => {
@@ -98,7 +125,7 @@ export function Composer({ hints = [] }: { hints?: StoryHint[] }) {
         className="mt-10"
         onSubmit={(event) => {
           event.preventDefault()
-          submit()
+          void submit()
         }}
         initial={reduce ? false : { opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -131,7 +158,7 @@ export function Composer({ hints = [] }: { hints?: StoryHint[] }) {
               setSubmitted(null)
             }}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) submit()
+              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void submit()
             }}
             placeholder={"Paste an X post link…\nOne link, or a few that belong together."}
             className="block w-full resize-none bg-transparent text-[17px] leading-[1.7] outline-none placeholder:text-[#9a9a90]"
@@ -183,21 +210,22 @@ export function Composer({ hints = [] }: { hints?: StoryHint[] }) {
               transition={{ type: "spring", stiffness: 500, damping: 30 }}
               className="inline-flex items-center gap-2.5 rounded-full py-2.5 pr-2.5 pl-5 text-[14px] font-medium"
             >
-              Make a take
+              {sending ? "Starting…" : "Make a take"}
               <motion.span
                 className="grid size-7 place-items-center rounded-full bg-orange text-ink"
-                animate={{ rotate: ready ? 0 : -90 }}
-                transition={{ type: "spring", stiffness: 300, damping: 20 }}
+                animate={sending ? { rotate: 360 } : { rotate: ready ? 0 : -90 }}
+                transition={sending ? { duration: 0.9, repeat: Infinity, ease: "linear" } : { type: "spring", stiffness: 300, damping: 20 }}
               >
-                ↑
+                {sending ? "✳" : "↑"}
               </motion.span>
             </motion.button>
           </div>
         </motion.div>
 
         <div className="mt-3 flex items-center justify-between gap-4 px-2 text-[12px] text-muted-foreground">
-          <p>No account. No history. Just a link to your take.</p>
+          <p>No account. No history. Just a link to your take. Up to {MAX} posts.</p>
         </div>
+        {challenge.enabled ? <div ref={challenge.ref} className="mt-3 flex justify-center" /> : null}
         {hints.length ? (
           <div className="mt-7">
             <p className="px-2 text-[11px] font-semibold tracking-[0.14em] text-ink/50 uppercase">From today&apos;s Daily</p>
@@ -332,4 +360,71 @@ export function Composer({ hints = [] }: { hints?: StoryHint[] }) {
       </div>
     </main>
   )
+}
+
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (element: HTMLElement, options: Record<string, unknown>) => string
+      reset: (id?: string) => void
+      remove: (id?: string) => void
+    }
+    __hcTurnstileLoading?: Promise<void>
+  }
+}
+
+/**
+ * Cloudflare Turnstile (free). Invisible for most people ("interaction-only"); it only
+ * shows a checkbox when Cloudflare is unsure. Tokens are single-use, so it resets after
+ * every submit. Off when NEXT_PUBLIC_TURNSTILE_SITE_KEY is not set.
+ */
+function useTurnstile() {
+  const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
+  const ref = useRef<HTMLDivElement | null>(null)
+  const widget = useRef<string | null>(null)
+  const [token, setToken] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!siteKey || !ref.current) return
+    let cancelled = false
+    const load =
+      window.__hcTurnstileLoading ??
+      (window.__hcTurnstileLoading = new Promise<void>((resolve, reject) => {
+        const script = document.createElement("script")
+        script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+        script.async = true
+        script.onload = () => resolve()
+        script.onerror = () => reject(new Error("turnstile"))
+        document.head.appendChild(script)
+      }))
+    load
+      .then(() => {
+        if (cancelled || !ref.current || !window.turnstile) return
+        widget.current = window.turnstile.render(ref.current, {
+          sitekey: siteKey,
+          action: "make-take",
+          appearance: "interaction-only",
+          theme: "light",
+          callback: (value: string) => setToken(value),
+          "expired-callback": () => setToken(null),
+          "error-callback": () => setToken(null),
+        })
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+      if (widget.current) window.turnstile?.remove(widget.current)
+      widget.current = null
+    }
+  }, [siteKey])
+
+  return {
+    enabled: Boolean(siteKey),
+    ref,
+    token,
+    reset: () => {
+      setToken(null)
+      if (widget.current) window.turnstile?.reset(widget.current)
+    },
+  }
 }
