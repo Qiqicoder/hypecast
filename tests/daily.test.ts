@@ -5,7 +5,8 @@ import path from "node:path"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import test from "node:test"
-import { DailyHome } from "../components/daily-home"
+import { Home } from "../components/hc/home"
+import { toHome } from "../components/hc/home-data"
 import { POST } from "../app/api/admin/daily/route"
 import { podcastFormat } from "../lib/format"
 import { generateDailyScript, validateDraft } from "../lib/daily/generate"
@@ -157,8 +158,8 @@ test("daily script, publish, caps, and the homepage card", async () => {
   delete process.env.HYPECAST_PAUSED
   assert.equal(paused.status, 423)
 
-  const html = renderToStaticMarkup(createElement(DailyHome, { episode: ready! }))
-  assert.match(html, /Today on HypeCast/)
+  const html = renderToStaticMarkup(createElement(Home, { latest: toHome(ready!), archive: [], notice: null }))
+  assert.match(html, /Latest episode/)
   assert.match(html, /\/d\/2026-12-02/)
 })
 

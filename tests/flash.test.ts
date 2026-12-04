@@ -5,7 +5,9 @@ import path from "node:path"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import test from "node:test"
-import { TakeScreen } from "../components/take-screen"
+import { EpisodeView } from "../components/hc/episode-view"
+import { takeToEpisode } from "../components/hc/build-episode"
+import { TakeWaiting } from "../components/hc/take-experience"
 import { readEpisodeAudio } from "../lib/jobs/store"
 import { pacificDay } from "../lib/flash/limits"
 import { buildFlashScript, wordCount } from "../lib/flash/script"
@@ -293,7 +295,8 @@ test("flash templates, one reply per path, and a crash does not double-post", as
   assert.equal(dryJob?.readyReplyPostId, "dry-run")
 
   const queued = renderToStaticMarkup(
-    createElement(TakeScreen, {
+    createElement(TakeWaiting, {
+      waited: 0,
       data: {
         found: true,
         id: "1",
@@ -307,26 +310,26 @@ test("flash templates, one reply per path, and a crash does not double-post", as
   assert.match(queued, /In the queue\./)
   assert.match(queued, /Usually ready in about 2 minutes\./)
   assert.match(queued, /@ada/)
-  assert.match(queued, /take/)
+  assert.match(queued, /take/i)
   const reading = renderToStaticMarkup(
-    createElement(TakeScreen, { data: { found: true, handle: "ada", status: "reading", step: 2, eta_label: "About 2 minutes left." } }),
+    createElement(TakeWaiting, { waited: 0, data: { found: true, handle: "ada", status: "reading", step: 2, eta_label: "About 2 minutes left." } }),
   )
   assert.match(reading, /Reading the thread\./)
   const writing = renderToStaticMarkup(
-    createElement(TakeScreen, { data: { found: true, handle: "ada", status: "writing", step: 3, eta_label: "About a minute left." } }),
+    createElement(TakeWaiting, { waited: 0, data: { found: true, handle: "ada", status: "writing", step: 3, eta_label: "About a minute left." } }),
   )
   assert.match(writing, /Writing the debate\./)
   const voicing = renderToStaticMarkup(
-    createElement(TakeScreen, { data: { found: true, handle: "ada", status: "voicing", step: 4, eta_label: "Less than a minute." } }),
+    createElement(TakeWaiting, { waited: 0, data: { found: true, handle: "ada", status: "voicing", step: 4, eta_label: "Less than a minute." } }),
   )
   assert.match(voicing, /Recording the voices\./)
   const almost = renderToStaticMarkup(
-    createElement(TakeScreen, { data: { found: true, handle: "ada", status: "almost_ready", step: 5, eta_label: "A few seconds." } }),
+    createElement(TakeWaiting, { waited: 0, data: { found: true, handle: "ada", status: "almost_ready", step: 5, eta_label: "A few seconds." } }),
   )
   assert.match(almost, /Almost ready\./)
   const player = renderToStaticMarkup(
-    createElement(TakeScreen, {
-      data: {
+    createElement(EpisodeView, {
+      episode: takeToEpisode({
         found: true,
         handle: "ada",
         status: "ready",
@@ -334,22 +337,23 @@ test("flash templates, one reply per path, and a crash does not double-post", as
         audio_url: "/api/episodes/1/audio",
         share_url: "https://example.com/e/1",
         script: { title: "Both sides", lines: [{ speaker: "hype", text: "The claim.", source_url: "https://x.com/i/status/1" }] },
-      },
+      }),
     }),
   )
   assert.match(player, /Both sides/)
   assert.match(player, /Play/)
+  assert.match(player, /Fern/)
   assert.match(player, /api\/episodes\/1\/audio/)
   const textOnly = renderToStaticMarkup(
-    createElement(TakeScreen, {
-      data: { found: true, handle: "ada", status: "replied", transcript_only: true, share_url: "https://example.com/e/1" },
+    createElement(EpisodeView, {
+      episode: takeToEpisode({ found: true, handle: "ada", status: "replied", transcript_only: true, share_url: "https://example.com/e/1" }),
     }),
   )
   assert.match(textOnly, /Audio isn/)
-  assert.match(textOnly, /read the debate below/)
-  const missing = renderToStaticMarkup(createElement(TakeScreen, { data: { found: false }, waitedMs: 0 }))
+  assert.match(textOnly, /transcript is below/)
+  const missing = renderToStaticMarkup(createElement(TakeWaiting, { data: { found: false }, waited: 0 }))
   assert.match(missing, /Looking up this take/)
-  const gone = renderToStaticMarkup(createElement(TakeScreen, { data: { found: false }, waitedMs: 16_000 }))
+  const gone = renderToStaticMarkup(createElement(TakeWaiting, { data: { found: false }, waited: 16_000 }))
   assert.match(gone, /find that take/)
 })
 

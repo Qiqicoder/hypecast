@@ -14,6 +14,8 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@fontsource/bodoni-moda": "^5.3.0",
+    "@fontsource/dm-sans": "^5.3.0",
     "@supabase/supabase-js": "^2.120.0",
     "cheerio": "^1.2.0",
     "class-variance-authority": "^0.7.1",
@@ -22,6 +24,7 @@
     "fast-xml-parser": "^5.12.1",
     "ffmpeg-static": "^5.3.0",
     "lucide-react": "^1.86.0",
+    "motion": "^14.14.0",
     "next": "15.5.29",
     "react": "19.1.0",
     "react-dom": "19.1.0",

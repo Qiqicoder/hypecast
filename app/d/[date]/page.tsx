@@ -1,7 +1,9 @@
 import type { Metadata } from "next"
-import { DailyPlayer } from "@/components/daily-player"
+import Link from "next/link"
+import { dailyToEpisode } from "@/components/hc/build-episode"
+import { EpisodeView } from "@/components/hc/episode-view"
 import { dailyOgTitle } from "@/lib/daily/script"
-import { getDailyByDate, getDailyBySlug } from "@/lib/daily/store"
+import { getDailyByDate, getDailyBySlug, listDailyEpisodes } from "@/lib/daily/store"
 import { appUrl } from "@/lib/x/ack"
 
 export const dynamic = "force-dynamic"
@@ -20,47 +22,58 @@ export default async function DailyDatePage({ params }: { params: Promise<{ date
   const { date } = await params
   const episode = await loadDaily(date)
   if (!episode || episode.status !== "ready" || !episode.script) {
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date())
+    const notYet = date === today || (episode && episode.status !== "failed")
     return (
-      <main className="mx-auto w-full min-w-0 max-w-3xl px-4 py-12 md:px-6">
-        <p className="text-xs tracking-[0.16em] text-host uppercase">HypeCast Daily</p>
-        <h1 className="mt-3 font-heading text-4xl">
-          {episode && episode.status !== "failed" ? "Being made…" : "No episode for this date."}
+      <main className="mx-auto w-full max-w-[900px] px-5 py-24 text-center md:px-10">
+        <p className="hc-eyebrow">HypeCast Daily</p>
+        <h1 className="hc-display mt-5 text-[clamp(46px,7vw,90px)]">
+          {notYet ? (
+            <>
+              Not out <em>yet.</em>
+            </>
+          ) : (
+            <>
+              Nothing <em>here.</em>
+            </>
+          )}
         </h1>
+        <p className="mt-4 text-muted-foreground">{notYet ? "Today's episode lands at 9 AM PT." : "No episode for that date."}</p>
+        <Link href="/" className="mt-8 inline-block rounded-full bg-ink px-5 py-3 text-[14px] text-paper">
+          Daily episodes
+        </Link>
       </main>
     )
   }
+
   const shareUrl = `${appUrl()}/d/${episode.isSample && episode.slug ? episode.slug : episode.date}`
+  const all = (await listDailyEpisodes().catch(() => []))
+    .filter((item) => item.status === "ready" && !item.isSample)
+    .sort((a, b) => a.date.localeCompare(b.date))
+  const index = all.findIndex((item) => item.id === episode.id)
+  const prev = index > 0 ? all[index - 1] : null
+  const next = index >= 0 && index < all.length - 1 ? all[index + 1] : null
+
   return (
-    <main className="mx-auto w-full min-w-0 max-w-3xl px-4 py-8 md:px-6 md:py-12">
-      <p className="text-xs tracking-[0.16em] text-host uppercase">HypeCast Daily</p>
-      <h1 className="mt-3 font-heading text-4xl leading-tight md:text-5xl">{episode.title}</h1>
-      <p className="mt-3 text-sm text-muted-foreground">{episode.subtitle}</p>
-      <p className="mt-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">AI-generated voices</p>
-      <DailyPlayer
-        title={episode.title}
-        subtitle={episode.subtitle}
-        date={episode.date}
-        audioUrl={episode.audioUrl}
-        transcriptOnly={episode.transcriptOnly}
-        script={episode.script}
-        chapters={episode.chapters}
-        shareUrl={shareUrl}
-        durationSeconds={episode.durationSeconds ?? 0}
-      />
-      <section className="mt-10">
-        <h2 className="text-sm font-medium">Stories</h2>
-        <ul className="mt-3 space-y-3">
-          {episode.stories.map((story) => (
-            <li key={story.title} className="rounded-xl bg-card px-4 py-3 text-sm ring-1 ring-foreground/10">
-              <a className="underline decoration-border underline-offset-4" href={story.urls[0]}>
-                {story.title}
-              </a>
-              {story.whyToday ? <p className="mt-1 text-muted-foreground">{story.whyToday}</p> : null}
-            </li>
-          ))}
-        </ul>
-      </section>
-    </main>
+    <EpisodeView
+      episode={dailyToEpisode(episode, shareUrl)}
+      footer={
+        <nav className="mt-14 flex justify-between gap-6 border-t border-line pt-6 text-[13px]">
+          {prev ? (
+            <Link href={`/d/${prev.date}`} className="group inline-flex items-center gap-2">
+              <span className="transition-transform group-hover:-translate-x-1">←</span> Previous
+            </Link>
+          ) : (
+            <span />
+          )}
+          {next ? (
+            <Link href={`/d/${next.date}`} className="group inline-flex items-center gap-2">
+              Next <span className="transition-transform group-hover:translate-x-1">→</span>
+            </Link>
+          ) : null}
+        </nav>
+      }
+    />
   )
 }
 

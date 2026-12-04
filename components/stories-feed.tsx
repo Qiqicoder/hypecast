@@ -145,5 +145,5 @@ function studioHref(story: StoryCard): string {
     url: story.url,
     storyId: story.id,
   })
-  return `/?${params.toString()}`
+  return `/studio?${params.toString()}`
 }
