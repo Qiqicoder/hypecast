@@ -81,6 +81,9 @@ export interface FlashCache {
   music?: Array<{ kind: string; start_seconds: number; end_seconds: number }>
   ttsCalls?: number
   /** Stage timestamps (ISO) for latency tracking: claimed, read, researched, scripted, voiced, mixed, ready. */
+  /** Measured per-line timeline of the delivered audio (intro music, stings and gaps included). */
+  transcriptSegments?: import("@/lib/audio/timeline").TranscriptSegment[]
+  chapterTimings?: import("@/lib/audio/timeline").ChapterTiming[]
   stageTimings?: Record<string, string>
   /** Mix only: stack post ids to clear once the mix succeeds. */
   stackConsume?: string[]

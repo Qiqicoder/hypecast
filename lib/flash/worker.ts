@@ -1,7 +1,7 @@
 import { decodeAudioToWav } from "@/lib/audio/concat"
 import { deliverAudio, planMixParts, type SpeechGroup } from "@/lib/audio/deliver"
 import { splitSpeechAtLines } from "@/lib/audio/split-speech"
-import { buildMixedWav, type TimelinePart } from "@/lib/audio/timeline"
+import { buildMixedWav, buildTranscriptTimeline, type TimelinePart } from "@/lib/audio/timeline"
 import { canonicalWav, concatWav, wavDurationSeconds } from "@/lib/audio/wav"
 
 import { shouldMock } from "@/lib/config"
@@ -44,6 +44,7 @@ import { uploadEpisodeAudio } from "@/lib/supabase"
 import { synthesizeEpisode } from "@/lib/tts/episode"
 import { concatLineClips, advanceLineVoice, loadLineClips, newVoiceBuild, voiceStudioPrimary } from "@/lib/tts/line-voice"
 import { synthesizeGeminiParallel } from "@/lib/tts/gemini"
+import { alignChunkLines } from "@/lib/audio/align"
 import { createXClient } from "@/lib/x/client"
 import { postUrl } from "@/lib/x/fixture"
 import { getUserById } from "@/lib/x/store"
@@ -766,9 +767,31 @@ async function showTimeline(
     if (!wav) return null
     groups = [{ audio: wav, lineStart: 0, lineEnd: lines.length, stingBefore: false }]
   }
-  const parts = await planMixParts(groups)
+  // Measure where every line starts inside each clean speech group (before music is mixed in).
+  const aligned = await Promise.all(
+    groups.map(async (group) => {
+      const texts = lines.slice(group.lineStart, group.lineEnd).map((line) => line.text)
+      const result = await alignChunkLines(canonicalWav(group.audio), texts, { useModel: !shouldMock() && Boolean(process.env.GEMINI_API_KEY?.trim()) })
+      return { ...group, lineOffsets: result.offsets }
+    }),
+  )
+  const parts = await planMixParts(aligned)
   if (!parts) return null
+  storeTimeline(job, parts)
   return { audio: buildMixedWav(parts), music: musicMarks(parts) }
+}
+
+/** Per-line timeline on the final audio; chapters start at their first line. */
+function storeTimeline(job: FlashJob, parts: TimelinePart[]): void {
+  const lines = job.cachedText.script?.lines ?? []
+  const chapters = (job.cachedText.chapters ?? []).map((chapter) => ({ id: chapter.id, label: chapter.title, lineStart: chapter.lineStart }))
+  try {
+    const timeline = buildTranscriptTimeline(parts, lines, chapters)
+    job.cachedText.transcriptSegments = timeline.segments
+    job.cachedText.chapterTimings = timeline.chapters
+  } catch (error) {
+    console.error(`[flash ${job.id}] timeline failed`, error instanceof Error ? error.message : error)
+  }
 }
 
 async function showTimelineFromClips(job: FlashJob, clips: Buffer[]): Promise<{ audio: Buffer; music: MusicMark[] } | null> {
@@ -792,7 +815,18 @@ async function showTimelineFromClips(job: FlashJob, clips: Buffer[]): Promise<{ 
     if (!wav) return null
     wavs.push({ ...group, audio: wav })
   }
-  const parts = await planMixParts(wavs)
+  // Per-line clips: offsets are exact clip boundaries.
+  const timed = wavs.map((group) => {
+    const offsets: number[] = []
+    let t = 0
+    for (let i = group.lineStart; i < group.lineEnd; i += 1) {
+      offsets.push(t)
+      t += wavDurationSeconds(canonicalWav(clips[i]!))
+    }
+    return { ...group, lineOffsets: offsets }
+  })
+  const parts = await planMixParts(timed)
   if (!parts) return null
+  storeTimeline(job, parts)
   return { audio: buildMixedWav(parts), music: musicMarks(parts) }
 }

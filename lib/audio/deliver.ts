@@ -25,6 +25,8 @@ export interface SpeechGroup {
   lineEnd: number
   /** Place a sting before this group. Default: before every group after the first. */
   stingBefore?: boolean
+  /** Measured line starts (seconds from the group start), carried onto the speech part. */
+  lineOffsets?: number[]
 }
 
 
@@ -107,7 +109,7 @@ export async function planMixParts(groups: SpeechGroup[]): Promise<TimelinePart[
       }
     }
     const wav = canonicalWav(group.audio)
-    parts.push({ kind: "speech", wav, lineStart: group.lineStart, lineEnd: group.lineEnd, startSeconds: cursor })
+    parts.push({ kind: "speech", wav, lineStart: group.lineStart, lineEnd: group.lineEnd, startSeconds: cursor, ...(group.lineOffsets ? { lineOffsets: group.lineOffsets } : {}) })
     cursor += wavDurationSeconds(wav)
   })
   const speechEnd = cursor

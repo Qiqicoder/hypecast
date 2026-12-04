@@ -68,7 +68,7 @@ export function dailyToEpisode(episode: DailyEpisode, shareUrl: string | null, c
   }
 }
 
-/** Public take JSON → the shared view model. Takes carry no line timing yet, so it is estimated. */
+/** Public take JSON → the shared view model. Line times come from the measured audio timeline when present. */
 export function takeToEpisode(take: PublicTake, coverImageId: string | null = null): EpisodeData {
   const id = take.id ?? "take"
   const rawTitle = take.title || take.script?.title || (take.handle ? `@${take.handle}'s take` : "Your take")
@@ -86,7 +86,7 @@ export function takeToEpisode(take: PublicTake, coverImageId: string | null = nu
     chapterId: chapterFor(index),
   }))
   const duration = take.duration_seconds ?? 0
-  const timed = timeLines(raw, duration, null)
+  const timed = timeLines(raw, duration, take.transcript_segments ?? null)
   const sources: EpisodeData["sources"] = []
   if (take.thread?.url) sources.push({ url: take.thread.url, label: sourceLabel(take.thread.url), chapter: "Original thread" })
   for (const source of take.sources ?? []) {

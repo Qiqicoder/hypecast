@@ -40,14 +40,15 @@ test("part boundaries are measured from decoded PCM and lines split on real paus
     timeline.segments.map((s) => [s.kind, s.line_start, s.start_seconds, s.end_seconds, s.timing]),
     [
       ["intro", null, 0, 2, "measured"],
-      ["speech", 0, 2, 5.25, "pause_split"],
-      ["speech", 1, 5.25, 7.75, "pause_split"],
-      ["speech", 2, 7.75, 12, "pause_split"],
+      // A line starts just before its first sound (end of the preceding pause, 80 ms lead-in).
+      ["speech", 0, 2, 5.42, "pause_split"],
+      ["speech", 1, 5.42, 7.92, "pause_split"],
+      ["speech", 2, 7.92, 12, "pause_split"],
       ["outro", null, 12, 13, "measured"],
     ],
   )
   assert.equal(timeline.chapters[0]!.start_seconds, 2)
-  assert.equal(timeline.chapters[1]!.start_seconds, 7.75)
+  assert.equal(timeline.chapters[1]!.start_seconds, 7.92)
 })
 
 test("a group without enough pauses keeps one group-level segment", () => {

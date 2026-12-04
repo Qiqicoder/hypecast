@@ -41,6 +41,8 @@ export interface PublicTake {
   lens?: Lens | null
   /** Chapters, by line index into script.lines. */
   chapters?: Array<{ id: string; kind: string; title: string; line_start: number }>
+  /** Measured per-line timeline of the audio (seconds on the delivered file). */
+  transcript_segments?: import("@/lib/audio/timeline").TranscriptSegment[]
   /** Up to two lens labels, primary first. */
   lenses?: Lens[]
   /** Every source used in the episode (posts, quoted posts, replies, related posts, articles, images). */
@@ -103,6 +105,7 @@ export function toPublicTake(job: FlashJob | null): PublicTake {
   else if (!failed && (job.status === "ready" || job.status === "replied" || job.status === "almost_ready")) {
     payload.audio_url = job.cachedText.audioUrl || `/api/episodes/${job.id}/audio`
     if (job.cachedText.durationSeconds) payload.duration_seconds = job.cachedText.durationSeconds
+    if (job.cachedText.transcriptSegments?.length) payload.transcript_segments = job.cachedText.transcriptSegments
   }
   if (failed && reason) payload.reason = reason
   if (terminal) payload.share_url = takeUrl(job.id)
