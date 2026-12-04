@@ -7,6 +7,7 @@ import {
   hasGeminiKey,
 } from "@/lib/config"
 import { podcastFormat } from "@/lib/format"
+import { applyTtsSpeed } from "@/lib/tts/speed"
 import type { Script, ScriptLine } from "@/lib/types"
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
@@ -274,7 +275,8 @@ async function speakChunk(lines: ScriptLine[], model: string, fetchImpl: FetchLi
     pcmParts.push(Buffer.from(data, "base64"))
   }
   if (!pcmParts.length) throw new Error("Gemini returned no audio.")
-  return pcmToWav(Buffer.concat(pcmParts), sampleRate)
+  // TTS_SPEED (default 0.92) slows the tempo without changing pitch.
+  return applyTtsSpeed(pcmToWav(Buffer.concat(pcmParts), sampleRate))
 }
 
 function shouldFallback(error: unknown): boolean {
