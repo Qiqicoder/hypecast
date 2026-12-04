@@ -126,6 +126,43 @@ export async function downloadEpisodeCover(id: string): Promise<string | null> {
   }
 }
 
+export type CoverPngFormat = "square" | "wide"
+
+function coverPngName(id: string, format: CoverPngFormat): string {
+  const safe = id.replace(/[^a-zA-Z0-9_-]/g, "")
+  return format === "wide" ? `${safe}-cover-wide.png` : `${safe}-cover.png`
+}
+
+/** Stores a rendered PNG cover: `{id}-cover.png` (square) or `{id}-cover-wide.png` (wide). */
+export async function uploadEpisodeCoverPng(id: string, png: Buffer, format: CoverPngFormat = "square"): Promise<void> {
+  const { mkdir, writeFile } = await import("node:fs/promises")
+  const path = await import("node:path")
+  const { dataDir } = await import("@/lib/paths")
+  const name = coverPngName(id, format)
+  const file = path.join(dataDir(), "covers", name)
+  await mkdir(path.dirname(file), { recursive: true })
+  await writeFile(file, png)
+  const supabase = getSupabase()
+  if (!supabase) return
+  const uploaded = await supabase.storage.from(audioBucket()).upload(name, png, {
+    contentType: "image/png",
+    upsert: true,
+  })
+  if (uploaded.error) throw new Error(`Supabase cover upload failed: ${uploaded.error.message}`)
+}
+
+export async function downloadEpisodeCoverPng(id: string, format: CoverPngFormat = "square"): Promise<Buffer | null> {
+  const { readFile } = await import("node:fs/promises")
+  const path = await import("node:path")
+  const { dataDir } = await import("@/lib/paths")
+  const name = coverPngName(id, format)
+  try {
+    return await readFile(path.join(dataDir(), "covers", name))
+  } catch {
+    return downloadStorageObject(name)
+  }
+}
+
 export async function uploadEpisodeAudio(id: string, audio: Buffer, version?: string): Promise<void> {
   const supabase = getSupabase()
   if (!supabase) return

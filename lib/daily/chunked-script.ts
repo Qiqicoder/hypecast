@@ -154,7 +154,7 @@ async function outlineStep(build: ScriptBuildState, stories: DailyStory[], fetch
   const planned = plannedChapters(stories)
   const system = `You plan one HypeCast Daily episode, a two-host conversation between ${hosts.sisyphus} (ren) and ${hosts.fern} (mira).
 ${hosts.sisyphus} explains the technology and what is actually new. ${hosts.fern} tells the story, explains why it matters, and asks a clarifying or counter question. Do not assign pro or con angles to a host. Write in English. Do not use he or she.
-Also choose cover art: "cover_hook" (2 to 4 words, at most 24 characters) and "cover_motif" (one of model, chip, open_source, agent, robot, compute, policy, data).
+Also choose cover art: "cover_hook", the big words on the episode cover. 2 to 5 words, at most 28 characters (count spaces and punctuation). It must name THIS episode's subject or its tension: a named product, company, model or study, or the question the hosts argue about. Good shapes: "Subject: tension?" (e.g. "MedGemma 2: who decides?"), a short claim with a twist (e.g. "Prelude 9B: open, for real"). A question mark or colon is allowed. No dates, no hashtags, no emoji. NEVER use generic teaser phrases that could fit any episode, such as "Hear me out", "What if", "Who's in control", "A different angle", "Big news", "Let's talk", "Think again", "Plot twist", "Hot take", "Game changer". Also choose "cover_motif" (one of model, chip, open_source, agent, robot, compute, policy, data).
 Return JSON only:
 {"title": string, "cover_hook": string, "cover_motif": string, "chapters": [{"id": string, "beats": string, "targetWords": number}]}
 Title: at most 60 characters, a plain noun phrase that leads with the most timely story. No date, no question mark.

@@ -10,6 +10,7 @@ import { buildMixedWav, buildTranscriptTimeline } from "@/lib/audio/timeline"
 import { deliverAudio, planMixParts, type SpeechGroup } from "@/lib/audio/deliver"
 import { safeAudioVersion, writeVersionedEpisodeAudio } from "@/lib/jobs/store"
 import { uploadEpisodeAudio, uploadEpisodeCover } from "@/lib/supabase"
+import { renderAndStoreCover } from "@/lib/cover/renderer"
 import { podcastFormat } from "@/lib/format"
 import { synthesizeEpisode } from "@/lib/tts/episode"
 import {
@@ -170,6 +171,15 @@ export async function advanceDaily(id: string, now = new Date(), tickStartedAt =
         keywords: (episode.pendingStories.length ? episode.pendingStories : episode.stories).map((story) => story.title),
       })
       await uploadEpisodeCover(episode.id, svg)
+      // Cover pipeline seam: a no-op until a renderer is registered (see lib/cover/renderer.ts).
+      // Never throws, so it cannot block publishing or replace the SVG cover above.
+      await renderAndStoreCover({
+        episodeId: episode.id,
+        hook: episode.pendingScript.coverHook ?? "",
+        motif: episode.pendingScript.coverMotif ?? null,
+        date: episode.date,
+        kicker: "HYPECAST DAILY",
+      })
       episode.pendingDurationSeconds = delivered.durationSeconds
       episode.pendingCoverUrl = `/api/episodes/${episode.id}/cover`
       episode.pendingVoicedAt = voicedAt

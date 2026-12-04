@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { storedCoverImageUrl } from "@/lib/cover/renderer"
 import { getDaily, getDailyByDate, getDailyBySlug } from "@/lib/daily/store"
 
 export const dynamic = "force-dynamic"
@@ -31,6 +32,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       cover_url: episode.coverUrl,
       cover_hook: episode.script?.coverHook ?? null,
       cover_motif: episode.script?.coverMotif ?? null,
+      cover_image_url: await storedCoverImageUrl(episode.id),
       duration_seconds: episode.durationSeconds,
       chapters: episode.chapters.map((chapter) => ({
         id: chapter.id,

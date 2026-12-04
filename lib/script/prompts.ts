@@ -43,7 +43,7 @@ Length: aim for a spoken take of about 75 to 120 seconds, about 200 to 280 words
 Write every spoken line in conversational English.
 
 Also return cover art fields:
-- "cover_hook": 2 to 4 words, at most 24 characters, a plain noun phrase from the story. No trailing punctuation.
+- "cover_hook": the big words on the episode cover. 2 to 5 words, at most 28 characters (count spaces and punctuation). It must name THIS episode's subject or its tension: a named product, company, model or study, or the question the hosts argue about. Good shapes: "Subject: tension?" (e.g. "MedGemma 2: who decides?"), a short claim with a twist (e.g. "Prelude 9B: open, for real"). A question mark or colon is allowed. No dates, no hashtags, no emoji. NEVER use generic teaser phrases that could fit any episode, such as "Hear me out", "What if", "Who's in control", "A different angle", "Big news", "Let's talk", "Think again", "Plot twist", "Hot take", "Game changer".
 - "cover_motif": one of model, chip, open_source, agent, robot, compute, policy, data.
 
 Output:

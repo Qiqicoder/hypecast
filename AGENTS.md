@@ -282,4 +282,4 @@ English only. Scripts, audio, and transcripts are English. A `lang: "zh"` on `PO
 
 Flash: only an English thread gets a take. Chinese and other non-English threads get the T4 `non_english` reply.
 
-Cover art fields `cover_hook` and `cover_motif` are documented in `docs/cover-art-style.md` and returned by `GET /api/episodes/:id` and `GET /api/e/:id`.
+Cover art fields `cover_hook`, `cover_motif` and `cover_image_url` (nullable PNG cover URL) are documented in `docs/cover-art-style.md` and returned by `GET /api/episodes/:id` and `GET /api/e/:id`. The cover renderer is a pluggable seam in `lib/cover/renderer.ts`; no renderer is registered yet.

@@ -28,7 +28,7 @@ export interface Script {
   title: string
   language: Language
   lines: ScriptLine[]
-  /** 2–4 word cover title, at most 24 characters. */
+  /** Cover hook: 2 to 5 words, at most 28 characters. Colons and question marks kept; generic teasers rejected. */
   coverHook?: string
   /** Geometric motif category for cover art. */
   coverMotif?: CoverMotif

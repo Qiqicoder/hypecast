@@ -27,6 +27,8 @@ export interface PublicTake {
   updated_at?: string
   cover_hook?: string
   cover_motif?: string
+  /** Stored PNG cover served by /api/covers/:id, or null until a renderer stores one. */
+  cover_image_url?: string | null
 }
 
 const STEPS: Record<string, { step: number; eta: string }> = {
