@@ -1,17 +1,29 @@
-import { generateDailyScript, validateDraft, type DailyScript } from "@/lib/daily/generate"
+import { generateDailyScript, sourceContext, validateDraft, type DailyScript } from "@/lib/daily/generate"
+import { advanceScriptBuild, readBuild, withBuild } from "@/lib/daily/chunked-script"
 import { coverSvg } from "@/lib/daily/cover"
 import { dailyLang, dailySubtitle, selectStories } from "@/lib/daily/script"
 import { claimDaily, dailyVoicesUsed, getDaily, getDailyByDate, getDailyBySlug, saveDaily } from "@/lib/daily/store"
 import type { DailyEpisode, DailyStory, DailyStoryInput } from "@/lib/daily/types"
 import { dailyAudioCap, hypecastPaused, pacificDay } from "@/lib/flash/limits"
 import { shouldMock } from "@/lib/config"
-import { deliverAudio, mixSpeechSegments } from "@/lib/audio/deliver"
+import { buildMixedWav, buildTranscriptTimeline } from "@/lib/audio/timeline"
+import { deliverAudio, planMixParts, type SpeechGroup } from "@/lib/audio/deliver"
 import { safeAudioVersion, writeVersionedEpisodeAudio } from "@/lib/jobs/store"
 import { uploadEpisodeAudio, uploadEpisodeCover } from "@/lib/supabase"
 import { podcastFormat } from "@/lib/format"
 import { synthesizeEpisode } from "@/lib/tts/episode"
+import {
+  advanceLineVoice,
+  loadLineClips,
+  newVoiceBuild,
+  readVoice,
+  stripVoice,
+  voiceStudioPrimary,
+  withVoice,
+} from "@/lib/tts/line-voice"
 import { groupScriptForSpeech, synthesizeGeminiGroups } from "@/lib/tts/gemini"
 import { appUrl } from "@/lib/x/ack"
+import { holdStage, isHeldStage, previewHoldEnabled, unholdStage } from "@/lib/daily/preview-hold"
 
 export interface DailyRequest {
   date: string
@@ -49,33 +61,105 @@ export async function acceptDaily(request: DailyRequest, now = new Date()): Prom
     episode.pendingChapters = provided.chapters
     episode.pendingStage = "tts"
   }
+  if (previewHoldEnabled()) episode.pendingStage = holdStage(episode.pendingStage)
   await saveDaily(episode)
   return episode
 }
 
 /** One checkpoint: script, then speech and upload, then an atomic swap onto the live row. */
-export async function advanceDaily(id: string, now = new Date()): Promise<DailyEpisode | null> {
+export async function advanceDaily(id: string, now = new Date(), tickStartedAt = Date.now()): Promise<DailyEpisode | null> {
   if (hypecastPaused()) return getDaily(id)
   const episode = await claimDaily(id, now)
   if (!episode) return getDaily(id)
+  // Work on the un-prefixed stage; re-apply the preview hold before every save.
+  const held = isHeldStage(episode.pendingStage)
+  episode.pendingStage = unholdStage(episode.pendingStage)
+  const persist = async () => {
+    if (held || previewHoldEnabled()) episode.pendingStage = holdStage(episode.pendingStage)
+    await saveDaily(episode)
+  }
   try {
     if (episode.pendingStage === "script") {
-      const composed = await generateDailyScript(episode.pendingStories.length ? episode.pendingStories : episode.stories, episode.date, {
-        lang: dailyLang(episode.lang),
-      })
-      episode.pendingTitle = composed.title
-      episode.pendingSubtitle = composed.subtitle
-      episode.pendingScript = composed.script
-      episode.pendingChapters = composed.chapters
-      episode.pendingStage = "tts"
-      episode.pendingError = null
+      const stories = episode.pendingStories.length ? episode.pendingStories : episode.stories
+      const lang = dailyLang(episode.lang)
+      if (shouldMock()) {
+        const composed = await generateDailyScript(stories, episode.date, { lang })
+        episode.pendingTitle = composed.title
+        episode.pendingSubtitle = composed.subtitle
+        episode.pendingScript = composed.script
+        episode.pendingChapters = composed.chapters
+        episode.pendingStage = "tts"
+        episode.pendingError = null
+      } else {
+        const result = await advanceScriptBuild(readBuild(episode.pendingScript), stories, episode.date, {
+          lang,
+          contextLoader: sourceContext,
+        })
+        if (result.done && result.script) {
+          episode.pendingTitle = result.script.title
+          episode.pendingSubtitle = result.script.subtitle
+          episode.pendingScript = result.script.script
+          episode.pendingChapters = result.script.chapters
+          episode.pendingStage = "tts"
+          episode.pendingError = null
+        } else {
+          // Save progress and stay in "script" so the next cron tick continues.
+          episode.pendingScript = withBuild(result.build, lang)
+          episode.pendingError = result.error ? result.error.slice(0, 500) : null
+        }
+      }
     } else if (episode.pendingStage === "tts") {
       if (!episode.pendingScript) throw new Error("The pending script is missing.")
       const used = await dailyVoicesUsed(pacificDay(now))
       if (used >= dailyAudioCap()) throw new Error("Daily audio cap reached.")
-      const spoken = await speakSegments(episode.pendingScript, episode.pendingChapters)
-      const mixed = spoken.every((part) => part.subarray(0, 4).toString("ascii") === "RIFF") ? await mixSpeechSegments(spoken) : spoken[0]!
+      let spoken: SpeechGroup[]
+      const voice = readVoice(episode.pendingScript)
+      const useLineVoice = voiceStudioPrimary() && voice?.provider !== "gemini"
+      if (useLineVoice) {
+        const state = voice ?? newVoiceBuild(episode.pendingScript.lines.length)
+        const result = await advanceLineVoice(state, episode.pendingScript.lines, {
+          kind: "daily",
+          id: episode.id,
+          tickStartedAt,
+          onLine: async (progress) => {
+            episode.pendingScript = withVoice(episode.pendingScript!, progress)
+            episode.pendingClaimedAt = new Date().toISOString()
+            await persist()
+          },
+        })
+        if (result.outcome !== "complete") {
+          // Save line progress and stay in "tts"; the next cron tick continues.
+          episode.pendingScript = withVoice(episode.pendingScript, result.state)
+          episode.pendingError =
+            result.outcome === "error" || result.outcome === "busy" || result.outcome === "fallback"
+              ? (result.state.fallbackReason ?? result.state.lastError)?.slice(0, 500) ?? null
+              : null
+          episode.pendingClaimedAt = null
+          await persist()
+          return episode
+        }
+        const clips = await loadLineClips(result.state)
+        const chapterStarts = new Set(episode.pendingChapters.map((chapter) => chapter.lineStart))
+        spoken = clips.map((audio, index) => ({
+          audio,
+          lineStart: index,
+          lineEnd: index + 1,
+          stingBefore: index > 0 && chapterStarts.has(index),
+        }))
+        episode.pendingScript = withVoice(episode.pendingScript, result.state)
+      } else {
+        spoken = await speakSegments(episode.pendingScript, episode.pendingChapters)
+      }
+      const parts = await planMixParts(spoken)
+      const mixed = parts ? buildMixedWav(parts) : spoken[0]!.audio
       const delivered = await deliverAudio(mixed)
+      const timeline = buildTranscriptTimeline(
+        parts ?? spoken.map((group) => ({ kind: "speech" as const, wav: group.audio, lineStart: group.lineStart, lineEnd: group.lineEnd })),
+        episode.pendingScript.lines,
+        episode.pendingChapters,
+      )
+      episode.pendingTranscriptSegments = timeline.segments
+      episode.pendingChapterTimings = timeline.chapters
       const voicedAt = now.toISOString()
       const version = safeAudioVersion(voicedAt)
       await writeVersionedEpisodeAudio(episode.id, version, delivered.audio)
@@ -96,13 +180,13 @@ export async function advanceDaily(id: string, now = new Date()): Promise<DailyE
       swapPending(episode, now)
     }
     episode.pendingClaimedAt = null
-    await saveDaily(episode)
+    await persist()
     return episode
   } catch (error) {
     episode.pendingStage = "failed"
     episode.pendingError = error instanceof Error ? error.message : "Daily episode failed."
     episode.pendingClaimedAt = null
-    await saveDaily(episode)
+    await persist()
     return episode
   }
 }
@@ -178,6 +262,10 @@ function blankPending(
     isSample: sample,
     durationSeconds: null,
     coverUrl: null,
+    transcriptSegments: null,
+    chapterTimings: null,
+    pendingTranscriptSegments: null,
+    pendingChapterTimings: null,
   }
   base.lang = lang
   base.slug = slug
@@ -194,6 +282,8 @@ function blankPending(
   base.pendingVoicedAt = null
   base.pendingDurationSeconds = null
   base.pendingCoverUrl = null
+  base.pendingTranscriptSegments = null
+  base.pendingChapterTimings = null
   if (!existing) base.stories = stories
   return base
 }
@@ -227,18 +317,26 @@ function providedScript(request: DailyRequest, stories: DailyStory[], lang: "en"
   return draft
 }
 
-async function speakSegments(script: DailyScript["script"], chapters: DailyScript["chapters"]): Promise<Buffer[]> {
-  if (shouldMock()) return [await synthesizeEpisode(script, true)]
+async function speakSegments(script: DailyScript["script"], chapters: DailyScript["chapters"]): Promise<SpeechGroup[]> {
+  const lines = script.lines
+  if (shouldMock()) return [{ audio: await synthesizeEpisode(script, true), lineStart: 0, lineEnd: lines.length }]
   const format = podcastFormat()
-  const groups = groupScriptForSpeech(script.lines, chapters, format.tts.dailyMaxCalls, format.tts.maxChunkChars)
-  return synthesizeGeminiGroups(groups, { maxCalls: format.tts.dailyMaxCalls, maxAttempts: format.tts.maxAttempts })
+  const groups = groupScriptForSpeech(lines, chapters, format.tts.dailyMaxCalls, format.tts.maxChunkChars)
+  const audio = await synthesizeGeminiGroups(groups, { maxCalls: format.tts.dailyMaxCalls, maxAttempts: format.tts.maxAttempts })
+  let cursor = 0
+  return audio.map((buffer, index) => {
+    const count = groups[index]?.length ?? 0
+    const lineStart = cursor
+    cursor += count
+    return { audio: buffer, lineStart, lineEnd: index === audio.length - 1 ? lines.length : cursor }
+  })
 }
 
 function swapPending(episode: DailyEpisode, now: Date) {
   if (!episode.pendingScript || !episode.pendingAudioUrl) throw new Error("The pending episode is not ready to publish.")
   episode.title = episode.pendingTitle
   episode.subtitle = episode.pendingSubtitle
-  episode.script = episode.pendingScript
+  episode.script = stripVoice(episode.pendingScript)
   episode.chapters = episode.pendingChapters
   if (episode.pendingStories.length) episode.stories = episode.pendingStories
   episode.audioUrl = episode.pendingAudioUrl
@@ -246,6 +344,8 @@ function swapPending(episode: DailyEpisode, now: Date) {
   episode.voicedAt = episode.pendingVoicedAt
   episode.durationSeconds = episode.pendingDurationSeconds
   episode.coverUrl = episode.pendingCoverUrl
+  episode.transcriptSegments = episode.pendingTranscriptSegments
+  episode.chapterTimings = episode.pendingChapterTimings
   episode.error = null
   episode.status = "ready"
   episode.readyAt = now.toISOString()

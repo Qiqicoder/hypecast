@@ -1,9 +1,11 @@
+import type { ChapterTiming, TranscriptSegment } from "@/lib/audio/timeline"
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import path from "node:path"
 import type { DailyEpisode } from "@/lib/daily/types"
 import { pacificDay } from "@/lib/flash/limits"
 import { dataDir } from "@/lib/paths"
 import { getSupabase } from "@/lib/supabase"
+import { unholdStage } from "@/lib/daily/preview-hold"
 
 interface DbError {
   message: string
@@ -89,12 +91,13 @@ export async function dailyVoicesUsed(day: string): Promise<number> {
   return (await listDailyEpisodes()).filter((episode) => episode.voicedAt && pacificDay(new Date(episode.voicedAt)) === day).length
 }
 
-const STALE_MS = 3 * 60 * 1000
+// A voicing tick can run up to the 300 s function limit, so a claim is only stale after 7 minutes.
+const STALE_MS = 7 * 60 * 1000
 
 /** Claim the pending stage. A claim older than 3 minutes can be taken again. Live fields stay put. */
 export async function claimDaily(id: string, now = new Date()): Promise<DailyEpisode | null> {
   const episode = await getDaily(id)
-  if (!episode?.pendingStage || episode.pendingStage === "failed") return null
+  if (!episode?.pendingStage || unholdStage(episode.pendingStage) === "failed") return null
   const fresh = episode.pendingClaimedAt && now.getTime() - Date.parse(episode.pendingClaimedAt) < STALE_MS
   if (fresh) return null
   episode.pendingClaimedAt = now.toISOString()
@@ -158,6 +161,10 @@ function toRow(episode: DailyEpisode): Record<string, unknown> {
     pending_voiced_at: episode.pendingVoicedAt,
     pending_duration_seconds: episode.pendingDurationSeconds,
     pending_cover_url: episode.pendingCoverUrl,
+    transcript_segments: episode.transcriptSegments,
+    chapter_timings: episode.chapterTimings,
+    pending_transcript_segments: episode.pendingTranscriptSegments,
+    pending_chapter_timings: episode.pendingChapterTimings,
   }
 }
 
@@ -196,6 +203,12 @@ function fromRow(row: Record<string, unknown>): DailyEpisode {
     coverUrl: row.cover_url ? String(row.cover_url) : null,
     pendingDurationSeconds: row.pending_duration_seconds == null ? null : Number(row.pending_duration_seconds),
     pendingCoverUrl: row.pending_cover_url ? String(row.pending_cover_url) : null,
+    transcriptSegments: Array.isArray(row.transcript_segments) ? (row.transcript_segments as TranscriptSegment[]) : null,
+    chapterTimings: Array.isArray(row.chapter_timings) ? (row.chapter_timings as ChapterTiming[]) : null,
+    pendingTranscriptSegments: Array.isArray(row.pending_transcript_segments)
+      ? (row.pending_transcript_segments as TranscriptSegment[])
+      : null,
+    pendingChapterTimings: Array.isArray(row.pending_chapter_timings) ? (row.pending_chapter_timings as ChapterTiming[]) : null,
   })
 }
 
@@ -219,5 +232,9 @@ function normalize(episode: DailyEpisode): DailyEpisode {
     coverUrl: episode.coverUrl ?? null,
     pendingDurationSeconds: episode.pendingDurationSeconds ?? null,
     pendingCoverUrl: episode.pendingCoverUrl ?? null,
+    transcriptSegments: episode.transcriptSegments ?? null,
+    chapterTimings: episode.chapterTimings ?? null,
+    pendingTranscriptSegments: episode.pendingTranscriptSegments ?? null,
+    pendingChapterTimings: episode.pendingChapterTimings ?? null,
   }
 }

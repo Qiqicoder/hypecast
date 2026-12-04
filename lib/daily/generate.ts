@@ -1,4 +1,4 @@
-import { hasGeminiKey, geminiScriptModelList } from "@/lib/config"
+import { hasGeminiKey, geminiScriptModelList, shouldMock } from "@/lib/config"
 import { extractMainText, fetchPageHtml } from "@/lib/fetch-article"
 import { allowedUrls, dailyCta, dailyLang, dailySubtitle, hostCast, wordCount, type DailyLang } from "@/lib/daily/script"
 import { podcastFormat } from "@/lib/format"
@@ -26,6 +26,12 @@ const SPEAKERS: Record<string, Speaker> = {
 
 const BACKOFF_MS = [5_000, 15_000, 30_000]
 
+/** Per Gemini call. The whole-script call used to hit 45 s on 1100-1700 word scripts. */
+export function scriptCallTimeoutMs(): number {
+  const value = Number(process.env.DAILY_SCRIPT_CALL_TIMEOUT_MS)
+  return Number.isFinite(value) && value >= 5_000 ? value : 60_000
+}
+
 export async function generateDailyScript(
   stories: DailyStory[],
   date: string,
@@ -35,8 +41,8 @@ export async function generateDailyScript(
   const lang = dailyLang(options.lang)
   const fetchImpl = options.fetchImpl ?? fetch
   const sleep = options.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)))
-  if (!options.fetchImpl && !hasGeminiKey()) {
-    if (process.env.HYPECAST_MOCK === "1") return mockDailyScript(stories, date, lang)
+  if (!options.fetchImpl && (shouldMock() || !hasGeminiKey())) {
+    if (shouldMock()) return mockDailyScript(stories, date, lang)
     throw new Error("GEMINI_API_KEY is not set.")
   }
   const context = options.skipFetch ? stories.map(() => "") : await sourceContext(stories)
@@ -109,7 +115,7 @@ function isRateLimit(message: string): boolean {
   return /\(429\)|\(503\)/.test(message)
 }
 
-async function sourceContext(stories: DailyStory[]): Promise<string[]> {
+export async function sourceContext(stories: DailyStory[]): Promise<string[]> {
   return Promise.all(
     stories.map(async (story) => {
       const url = story.urls[0]
@@ -197,7 +203,7 @@ async function requestModel(user: string, model: string, fetchImpl: FetchLike): 
       contents: [{ role: "user", parts: [{ text: user }] }],
       generationConfig: { temperature: 0.7, responseMimeType: "application/json" },
     }),
-    signal: AbortSignal.timeout(45_000),
+    signal: AbortSignal.timeout(scriptCallTimeoutMs()),
   })
   if (!response.ok) {
     const detail = (await response.text()).slice(0, 240)

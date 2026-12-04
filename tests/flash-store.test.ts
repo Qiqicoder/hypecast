@@ -64,14 +64,16 @@ class Query implements PromiseLike<{ data: unknown; error: { code?: string; mess
     return Promise.resolve(this.run(true))
   }
 
-  then<T>(
-    resolve: (value: { data: unknown; error: { code?: string; message: string } | null }) => T,
-    reject?: (reason: unknown) => T,
-  ) {
+  then<T = { data: unknown; error: { code?: string; message: string } | null }, R = never>(
+    resolve?: ((value: { data: unknown; error: { code?: string; message: string } | null }) => T | PromiseLike<T>) | null,
+    reject?: ((reason: unknown) => R | PromiseLike<R>) | null,
+  ): Promise<T | R> {
     try {
-      return Promise.resolve(resolve(this.run(false)))
+      const value = this.run(false)
+      return Promise.resolve(resolve ? resolve(value) : (value as unknown as T))
     } catch (error) {
-      return Promise.reject(reject ? reject(error) : error)
+      if (reject) return Promise.resolve(reject(error))
+      return Promise.reject(error)
     }
   }
 

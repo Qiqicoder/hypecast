@@ -211,6 +211,10 @@ alter table public.daily_episodes add column if not exists duration_seconds nume
 alter table public.daily_episodes add column if not exists cover_url text;
 alter table public.daily_episodes add column if not exists pending_duration_seconds numeric;
 alter table public.daily_episodes add column if not exists pending_cover_url text;
+alter table public.daily_episodes add column if not exists transcript_segments jsonb;
+alter table public.daily_episodes add column if not exists chapter_timings jsonb;
+alter table public.daily_episodes add column if not exists pending_transcript_segments jsonb;
+alter table public.daily_episodes add column if not exists pending_chapter_timings jsonb;
 
 alter table public.daily_episodes drop constraint if exists daily_episodes_date_key;
 

@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process"
+import { existsSync } from "node:fs"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
@@ -47,7 +48,7 @@ export async function resolveFfmpeg(): Promise<string | null> {
     return ffmpegPath
   }
   const bundled = await ffmpegStaticPath()
-  if (bundled) {
+  if (bundled && existsSync(bundled)) {
     ffmpegPath = bundled
     return ffmpegPath
   }
