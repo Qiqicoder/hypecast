@@ -102,6 +102,10 @@ export async function advanceDaily(id: string, now = new Date(), tickStartedAt =
           episode.pendingChapters = result.script.chapters
           episode.pendingStage = "tts"
           episode.pendingError = null
+        } else if (result.gaveUp) {
+          episode.pendingScript = withBuild(result.build, lang)
+          episode.pendingStage = "failed"
+          episode.pendingError = result.error ? result.error.slice(0, 500) : "Script validation failed."
         } else {
           // Save progress and stay in "script" so the next cron tick continues.
           episode.pendingScript = withBuild(result.build, lang)

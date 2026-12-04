@@ -324,7 +324,7 @@ test("script 503s fall through to the next Gemini model", async () => {
   const fetchImpl = async (input: string) => {
     calls += 1
     if (calls < 4) return new Response("overloaded", { status: 503 })
-    assert.match(String(input), /gemini-2\.5-flash:generateContent/)
+    assert.match(String(input), /gemini-3\.5-flash:generateContent/)
     return new Response(
       JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(goodDraft(dots, weights)) }] } }] }),
       { status: 200 },

@@ -24,7 +24,8 @@ export function geminiScriptModel(): string {
 /** Primary model, then GEMINI_FALLBACK_MODELS (default gemini-2.5-flash). */
 export function geminiScriptModelList(): string[] {
   const primary = geminiScriptModel()
-  const rest = (process.env.GEMINI_FALLBACK_MODELS?.trim() || "gemini-2.5-flash")
+  // gemini-2.5-flash returns 404 for this key, so the default fallback is gemini-3.5-flash.
+  const rest = (process.env.GEMINI_FALLBACK_MODELS?.trim() || "gemini-3.5-flash")
     .split(/[,\s]+/)
     .map((model) => model.trim())
     .filter((model) => model && model !== primary)

@@ -38,6 +38,8 @@ export interface ScriptBuildState {
   /** Source context per story, fetched once with the outline. */
   context: string[]
   calls: number
+  /** Assembled scripts rejected by validation (chapters rewritten). */
+  rewrites?: number
 }
 
 type ScriptWithBuild = DailyScript["script"] & { build?: ScriptBuildState }
@@ -55,6 +57,11 @@ export function stripBuild(script: DailyScript["script"]): DailyScript["script"]
   const { build, ...rest } = script as ScriptWithBuild
   void build
   return rest
+}
+
+function maxScriptRewrites(): number {
+  const value = Number(process.env.DAILY_SCRIPT_MAX_REWRITES)
+  return Number.isFinite(value) && value >= 0 ? value : 3
 }
 
 function callTimeoutMs(): number {
@@ -197,7 +204,9 @@ Sound like two people talking. No meta narration, no "today's lead is", no "ther
 Chapter "${chapter.id}" (${chapter.label}): ${chapter.beats}
 ${chapter.id === "open" ? `Both hosts say their own names in this chapter.` : ""}
 ${isLast ? `The last line of this chapter must be exactly: ${cta}` : "End with a natural handoff."}
-Write about ${chapter.targetWords} words (spoken). Every line has sourceUrl copied from the story URLs.
+Write at least ${chapter.targetWords} spoken words for this chapter (do not stop early; add detail, examples, and back-and-forth).${
+    (build.rewrites ?? 0) > 0 ? ` The previous full draft was rejected for length, so this time make sure this chapter reaches ${chapter.targetWords} words.` : ""
+  } Every line has sourceUrl copied from the story URLs.
 Return JSON only: {"lines": [{"speaker": "mira"|"ren", "text": string, "sourceUrl": string}]}`
   const user = [
     `Episode title: ${build.title}`,
@@ -258,6 +267,8 @@ export interface ChunkResult {
   /** Set when a call failed; the build keeps whatever was finished before it. */
   error?: string
   timedOut?: boolean
+  /** Validation kept failing after the rewrite cap. */
+  gaveUp?: boolean
 }
 
 /**
@@ -308,8 +319,17 @@ export async function advanceScriptBuild(
   const script = assemble(build, stories, date, lang)
   const problem = validateDraft(script, stories, lang)
   if (problem) {
-    // Keep the outline and rewrite the chapters once on a later tick.
-    const reset: ScriptBuildState = { ...build, next: 0, lines: [], lineChapters: [] }
+    const rewrites = (build.rewrites ?? 0) + 1
+    if (rewrites > maxScriptRewrites()) {
+      return { done: false, build: { ...build, rewrites }, error: `${problem} Gave up after ${rewrites - 1} rewrites.`, gaveUp: true }
+    }
+    // Keep the outline, scale the chapter word targets toward the band, and rewrite on later ticks.
+    const band = podcastFormat().lengths.daily
+    const words = buildWordCount(build, lang)
+    const middle = (band.targetMin + band.targetMax) / 2
+    const factor = words > 0 ? Math.min(2, Math.max(0.5, middle / words)) : 1
+    const chapters = build.chapters.map((chapter) => ({ ...chapter, targetWords: Math.round(chapter.targetWords * factor) }))
+    const reset: ScriptBuildState = { ...build, chapters, next: 0, lines: [], lineChapters: [], rewrites }
     return { done: false, build: reset, error: problem }
   }
   return { done: true, build, script }
