@@ -1,5 +1,15 @@
 export type Language = "en" | "zh"
 export type Speaker = "mira" | "ren"
+/** Cover geometry category. See docs/cover-art-style.md and lib/cover-art.ts. */
+export type CoverMotif =
+  | "model"
+  | "chip"
+  | "open_source"
+  | "agent"
+  | "robot"
+  | "compute"
+  | "policy"
+  | "data"
 export type JobStatus = "queued" | "scripting" | "voicing" | "ready" | "error"
 export type TtsProviderId = "gemini" | "openai" | "qwen" | "minimax"
 export type LlmProviderId = "gemini" | "openai"
@@ -18,6 +28,10 @@ export interface Script {
   title: string
   language: Language
   lines: ScriptLine[]
+  /** 2–4 word cover title, at most 24 characters. */
+  coverHook?: string
+  /** Geometric motif category for cover art. */
+  coverMotif?: CoverMotif
 }
 
 export interface Job {

@@ -6,7 +6,7 @@ const REASONS: Record<FailReason, string> = {
   failed: "I couldn't make a take on this one.",
   protected: "This thread is from a protected account, so I can't read it.",
   deleted: "I can't find that post. It may have been deleted.",
-  non_english: "I can only read English or Chinese threads for now, so I skipped this one.",
+  non_english: "I can only read English threads for now, so I skipped this one.",
   timeout: "This one took too long, so I stopped.",
 }
 
@@ -43,22 +43,22 @@ export function howItWorksUrl(origin = appUrl()): string {
 }
 
 export function templateR0(handle: string, url: string): string {
-  return `@${handle} On it. Hype and Hold on are reading this thread. Watch the take come together: ${url}\n${SIGNATURE}`
+  return `@${handle} On it. Sisyphus and Fern are reading this thread. Watch the take come together: ${url}\n${SIGNATURE}`
 }
 
 export function templateR1(handle: string, url: string, nth: number): string {
-  const base = `@${handle} Ready. Hype vs Hold on, both sides of this thread.\nThe take: ${url}\n${SIGNATURE}`
+  const base = `@${handle} Ready. Sisyphus and Fern on this thread.\nThe take: ${url}\n${SIGNATURE}`
   const withThird = `${base}\nThat was your 3rd of 3 today.`
   if (nth === 3 && twitterLength(withThird) <= 280) return withThird
   return base
 }
 
 export function templateR1Text(handle: string, url: string): string {
-  return `@${handle} Ready. The debate is up — text first, audio didn't land.\nThe take: ${url}\n${SIGNATURE}`
+  return `@${handle} Ready. The take is up — text first, audio didn't land.\nThe take: ${url}\n${SIGNATURE}`
 }
 
 export function templateT2(handle: string, url: string): string {
-  return `@${handle} Almost — reply to or quote a thread with @HypeCastAI. Hype and Hold on will argue both sides, and every point links back.\nHow it works: ${url}\n${SIGNATURE}`
+  return `@${handle} Almost — reply to or quote a thread with @HypeCastAI. Sisyphus and Fern will cover what's new and why it matters, and every point links back.\nHow it works: ${url}\n${SIGNATURE}`
 }
 
 export function templateT3(handle: string, url: string): string {

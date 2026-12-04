@@ -24,20 +24,23 @@ export function selectStories(input: DailyStoryInput[], fallback: boolean): Dail
   return stories
 }
 
+/** Stored rows may still say "zh". New scripts are always English. */
 export type DailyLang = "en" | "zh"
 
 /** Output is English only. A requested "zh" is ignored. */
-export function dailyLang(_value?: unknown): DailyLang {
+export function dailyLang(value?: unknown): DailyLang {
+  void value
   return "en"
 }
 
-export function hostCast(): { pro: string; con: string } {
+export function hostCast(): { fern: string; sisyphus: string } {
   const format = podcastFormat()
-  return { pro: format.hosts.pro.name, con: format.hosts.con.name }
+  return { fern: format.hosts.fern.name, sisyphus: format.hosts.sisyphus.name }
 }
 
-export function dailyCta(lang: DailyLang = "en"): string {
-  return lang === "zh" ? "想做一期自己的，在任意帖子下回复 @HypeCastAI。" : "Reply @HypeCastAI under any thread."
+export function dailyCta(lang?: DailyLang): string {
+  void lang
+  return "Reply @HypeCastAI under any thread."
 }
 
 export function dailySubtitle(date: string, count: number): string {
@@ -50,7 +53,7 @@ export function dailyOgTitle(title: string, date: string): string {
 }
 
 export function wordCount(script: Script, lang: DailyLang = "en"): number {
-  if (lang === "zh") {
+  if (lang === "zh" || script.language === "zh") {
     return script.lines.reduce((sum, line) => {
       const han = line.text.match(/\p{Script=Han}/gu)?.length ?? 0
       const rest = line.text.replace(/\p{Script=Han}/gu, " ").split(/\s+/).filter(Boolean).length
@@ -85,6 +88,7 @@ function normalizeStory(input: DailyStoryInput): DailyStory {
     summary: (input.summary ?? "").trim(),
     debate: (input.debate ?? "").trim(),
     whyToday: clip(input.why_today ?? input.whyToday ?? "", 120),
+    // Material only — never assigned to a host. See spec 06.
     pro: clip(input.pro_angle ?? input.pro ?? "", 120),
     con: clip(input.con_angle ?? input.con ?? "", 120),
     engagement: (input.engagement ?? "").trim(),

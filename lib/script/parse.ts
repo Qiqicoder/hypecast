@@ -1,21 +1,25 @@
+import { coverFields } from "@/lib/cover-art"
 import type { Language, Script, ScriptLine, Speaker } from "@/lib/types"
 
 const SPEAKER_ALIASES: Record<string, Speaker> = {
   mira: "mira",
+  fern: "mira",
   host: "mira",
   person1: "mira",
   jane: "mira",
-  女: "mira",
-  米拉: "mira",
+  hype: "mira",
   ren: "ren",
+  sisyphus: "ren",
   skeptic: "ren",
   person2: "ren",
   guest: "ren",
-  男: "ren",
-  任: "ren",
+  hold: "ren",
+  "hold on": "ren",
+  holdon: "ren",
 }
 
 export function parseScript(raw: string, language: Language): Script {
+  void language
   const cleaned = raw
     .trim()
     .replace(/^```(?:json)?\s*/i, "")
@@ -51,23 +55,24 @@ export function parseScript(raw: string, language: Language): Script {
   if (lines.length < 8) {
     throw new Error("The script needs at least 8 spoken lines.")
   }
-  if (lines[0]?.speaker !== "mira" || lines[lines.length - 1]?.speaker !== "mira") {
-    throw new Error("Mira has to open and close the episode.")
-  }
   const speakers = new Set(lines.map((line) => line.speaker))
-  if (!speakers.has("ren")) {
-    throw new Error("Ren never speaks in this script.")
+  if (!speakers.has("mira") || !speakers.has("ren")) {
+    throw new Error("Both hosts have to speak.")
   }
   const title =
     typeof record.title === "string" && record.title.trim()
       ? record.title.trim().slice(0, 140)
-      : language === "zh"
-        ? "HypeCast 这一期"
-        : "HypeCast episode"
-  return { title, language, lines }
+      : "HypeCast episode"
+  const cover = coverFields({
+    hook: record.cover_hook ?? record.coverHook,
+    motif: record.cover_motif ?? record.coverMotif,
+    title,
+  })
+  return { title, language: "en", lines, coverHook: cover.coverHook, coverMotif: cover.coverMotif }
 }
 
 function normalizeSpeaker(value: unknown): Speaker | null {
   if (typeof value !== "string") return null
-  return SPEAKER_ALIASES[value.trim().toLowerCase()] ?? SPEAKER_ALIASES[value.trim()] ?? null
+  const trimmed = value.trim()
+  return SPEAKER_ALIASES[trimmed.toLowerCase()] ?? SPEAKER_ALIASES[trimmed] ?? null
 }

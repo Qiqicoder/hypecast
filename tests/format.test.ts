@@ -3,19 +3,24 @@ import test from "node:test"
 import { mixSpeechSegments } from "../lib/audio/deliver"
 import { pcmToWav, wavDurationSeconds } from "../lib/audio/wav"
 import { podcastFormat } from "../lib/format"
+import { coverFields, normalizeCoverHook, normalizeCoverMotif } from "../lib/cover-art"
 import { contentLanguage } from "../lib/flash/limits"
 import { groupScriptForSpeech } from "../lib/tts/gemini"
 
 test("format defaults are neutral voices and the v2 length bands", () => {
   delete process.env.GEMINI_TTS_VOICE_HOST
   delete process.env.GEMINI_TTS_VOICE_SKEPTIC
+  delete process.env.GEMINI_TTS_VOICE_FERN
+  delete process.env.GEMINI_TTS_VOICE_SISYPHUS
   const format = podcastFormat()
-  assert.equal(format.hosts.pro.name, "Fern")
-  assert.equal(format.hosts.con.name, "Sisyphus")
-  assert.equal(format.hosts.pro.voice, "Schedar")
-  assert.equal(format.hosts.con.voice, "Sadaltager")
-  assert.match(format.hosts.pro.personality, /storyteller/)
-  assert.match(format.hosts.con.personality, /calm/)
+  assert.equal(format.hosts.fern.name, "Fern")
+  assert.equal(format.hosts.fern.id, "mira")
+  assert.equal(format.hosts.sisyphus.name, "Sisyphus")
+  assert.equal(format.hosts.sisyphus.id, "ren")
+  assert.equal(format.hosts.fern.voice, "Schedar")
+  assert.equal(format.hosts.sisyphus.voice, "Sadaltager")
+  assert.match(format.hosts.fern.personality, /storyteller/)
+  assert.match(format.hosts.sisyphus.personality, /calm/)
   assert.equal(format.lengths.flash.minWords, 180)
   assert.equal(format.lengths.daily.minWords, 1100)
   assert.equal(format.tts.flashMaxCalls, 1)
@@ -35,9 +40,9 @@ test("a long daily script stays inside four multi-speaker groups", () => {
   assert.equal(short.length, 1)
 })
 
-test("English and Chinese threads are accepted and other scripts are not", () => {
+test("only English threads are accepted", () => {
   assert.equal(contentLanguage("A public English thread about a failed eval."), "en")
-  assert.equal(contentLanguage("这条帖子在讨论模型的失败方式，值得做成一期。"), "zh")
+  assert.equal(contentLanguage("这条帖子在讨论模型的失败方式，值得做成一期。"), null)
   assert.equal(contentLanguage("これは日本語のスレッドです。"), null)
 })
 
@@ -45,4 +50,15 @@ test("placeholder beds mix around speech", async () => {
   const speech = pcmToWav(Buffer.alloc(24_000, 1))
   const mixed = await mixSpeechSegments([speech, speech])
   assert.ok(wavDurationSeconds(mixed) > wavDurationSeconds(speech) * 2)
+})
+
+test("cover hook and motif follow the cover-art contract", () => {
+  assert.equal(normalizeCoverHook("Orbital compute, and open weights", "ignored"), "Orbital compute and open")
+  assert.ok(normalizeCoverHook("TooLongWordWithoutSpacesHere", "Open weights launch").length <= 24)
+  assert.equal(normalizeCoverMotif("open_source", ""), "open_source")
+  assert.equal(normalizeCoverMotif("open weights", "a new open-weight model"), "open_source")
+  const cover = coverFields({ title: "A humanoid robot leaves the lab" })
+  assert.equal(cover.coverMotif, "robot")
+  assert.ok(cover.coverHook.split(" ").length >= 2)
+  assert.ok(cover.coverHook.length <= 24)
 })

@@ -30,7 +30,7 @@ export async function POST(request: Request) {
       title: parsed.data.title?.trim(),
       text: parsed.data.text?.trim(),
       url: parsed.data.url?.trim(),
-      language: parsed.data.language,
+      language: "en",
       storyId: parsed.data.storyId?.trim(),
     })
     after(() => {

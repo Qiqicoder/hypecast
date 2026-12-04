@@ -56,13 +56,11 @@ export function isEnglishText(text: string): boolean {
   return contentLanguage(text) === "en"
 }
 
-/** English and Chinese ship. Anything else is skipped. */
-export function contentLanguage(text: string): "en" | "zh" | null {
+/** English threads only. Anything else, including Chinese, is skipped as non_english. */
+export function contentLanguage(text: string): "en" | null {
   const letters = [...text].filter((char) => /\p{L}/u.test(char))
   if (!letters.length) return "en"
-  const han = letters.filter((char) => /\p{Script=Han}/u.test(char)).length
   const latin = letters.filter((char) => /\p{Script=Latin}/u.test(char)).length
-  if (han / letters.length >= 0.3) return "zh"
   if (latin / letters.length >= 0.7) return "en"
   return null
 }

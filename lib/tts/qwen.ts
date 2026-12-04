@@ -11,8 +11,8 @@ export const qwenTtsConfig = {
     "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
   model: process.env.QWEN_TTS_MODEL?.trim() || "qwen3-tts-flash",
   voices: {
-    mira: process.env.QWEN_TTS_VOICE_HOST?.trim() || "Cherry",
-    ren: process.env.QWEN_TTS_VOICE_SKEPTIC?.trim() || "Ethan",
+    mira: process.env.QWEN_TTS_VOICE_FERN?.trim() || process.env.QWEN_TTS_VOICE_HOST?.trim() || "Cherry",
+    ren: process.env.QWEN_TTS_VOICE_SISYPHUS?.trim() || process.env.QWEN_TTS_VOICE_SKEPTIC?.trim() || "Ethan",
   } satisfies Record<Speaker, string>,
 }
 

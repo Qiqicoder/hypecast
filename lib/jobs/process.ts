@@ -55,7 +55,7 @@ export async function createJob(input: CreateJobInput): Promise<Job> {
   const job: Job = {
     id: crypto.randomUUID(),
     status: "queued",
-    language: input.language,
+    language: "en",
     title: title || "Untitled story",
     sourceUrl,
     sourceText: text,

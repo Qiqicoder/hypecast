@@ -1,22 +1,22 @@
 {
   "hosts": {
-    "pro": {
+    "fern": {
       "id": "mira",
       "name": "Fern",
       "voice": "Schedar",
-      "personality": "Fern is unhurried and logical, and the stronger storyteller. Fern makes the case in plain language, names what happened before the argument, and does not rush the ending."
+      "personality": "Fern tells the story and explains why it matters. Fern is unhurried and logically clear, the stronger storyteller, and asks a clarifying or counter question to keep the discussion fair. Fern does not pile on metaphors or empty punch lines."
     },
-    "con": {
+    "sisyphus": {
       "id": "ren",
       "name": "Sisyphus",
       "voice": "Sadaltager",
-      "personality": "Sisyphus knows AI and tech deeply and speaks in a calm tone. Sisyphus pushes back on cost, evidence, and failure modes without sneering."
+      "personality": "Sisyphus explains the technology and what is actually new. Sisyphus is calm and measured, leads with mechanism and facts before a judgment, and does not show off jargon or treat uncertainty as settled."
     }
   },
   "voices": {
-    "pro": "Schedar",
-    "con": "Sadaltager",
-    "why": "Gemini's prebuilt voices publish a style label, not a gender. Kore (Firm) and Puck (Upbeat) read as a female/male pair, so they are no longer the defaults. Schedar (Even) fits Fern's unhurried storytelling. Sadaltager (Knowledgeable) fits Sisyphus's calm technical pushback. The two styles are distinct, and neither label is a gender."
+    "fern": "Schedar",
+    "sisyphus": "Sadaltager",
+    "why": "Gemini's prebuilt voices publish a style label, not a gender. Kore (Firm) and Puck (Upbeat) read as a female/male pair, so they are no longer the defaults. Schedar (Even) fits Fern's unhurried storytelling. Sadaltager (Knowledgeable) fits Sisyphus's calm, measured technical read. The two styles are distinct, and neither label is a gender."
   },
   "lengths": {
     "flash": {

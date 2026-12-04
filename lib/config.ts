@@ -44,11 +44,19 @@ export function geminiTtsFallbackModel(): string {
 }
 
 export function geminiVoiceHost(): string {
-  return podcastFormat().hosts.pro.voice
+  return podcastFormat().hosts.fern.voice
 }
 
 export function geminiVoiceSkeptic(): string {
-  return podcastFormat().hosts.con.voice
+  return podcastFormat().hosts.sisyphus.voice
+}
+
+export function geminiVoiceFern(): string {
+  return geminiVoiceHost()
+}
+
+export function geminiVoiceSisyphus(): string {
+  return geminiVoiceSkeptic()
 }
 
 export function scriptModel(): string {
@@ -86,8 +94,8 @@ export function publicConfig() {
       provider === "gemini"
         ? { mira: geminiVoiceHost(), ren: geminiVoiceSkeptic() }
         : {
-            mira: process.env.OPENAI_TTS_VOICE_HOST?.trim() || "coral",
-            ren: process.env.OPENAI_TTS_VOICE_SKEPTIC?.trim() || "ash",
+            mira: process.env.OPENAI_TTS_VOICE_FERN?.trim() || process.env.OPENAI_TTS_VOICE_HOST?.trim() || "coral",
+            ren: process.env.OPENAI_TTS_VOICE_SISYPHUS?.trim() || process.env.OPENAI_TTS_VOICE_SKEPTIC?.trim() || "ash",
           },
   }
 }

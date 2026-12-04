@@ -1,6 +1,6 @@
 # HypeCast
 
-HypeCast turns an X thread into a short two-host podcast. Mira makes the case. Ren pushes back. Every claim in the transcript links to the post it came from.
+HypeCast turns an X thread into a short two-host podcast. Sisyphus explains what is actually new. Fern tells the story and why it matters. Every claim in the transcript links to the post it came from.
 
 Designed and built by [Ziying Qi](https://ziyingqi.framer.website/). [X](https://x.com/ziying_qi).
 
@@ -9,14 +9,14 @@ Designed and built by [Ziying Qi](https://ziyingqi.framer.website/). [X](https:/
 Reply or quote-post [@HypeCastAI](https://x.com/HypeCastAI) under a thread.
 
 1. A poll sees the mention. It does not reply yet.
-2. A worker claims one take, reads the root post and up to ten replies, and writes a 60-second debate. Hype makes the case. Hold on pushes back.
+2. A worker claims one take, reads the root post and up to ten replies, and writes a 75–120 second conversation. Sisyphus explains what is actually new. Fern tells the story and why it matters.
 3. As soon as the take exists, one reply links to `/e/<id>`. The same page shows the queue, then becomes the player. A second reply lands when it is ready. `/u/<handle>/f/<id>` redirects there.
 
 A free account gets 3 takes a day. The count resets at midnight Pacific Time. The 3rd reply says so when the line still fits. A 4th mention that day gets one limit reply, then silence until tomorrow. A bare @ with no thread gets one explanation, ever. `stop` gets one reply and then silence. A duplicate thread points at the take already made. A failed, protected, deleted, or non-English thread gets one reply and does not use a take.
 
 There is no signup. The page is the X account that mentioned the bot. The next-morning personal episode stays off unless `DAILY_PERSONAL_ENABLED=true`. Dated episodes that already exist stay at `/u/<handle>/<date>`.
 
-The homepage says you can get a 60-second debate minutes after you reply @HypeCastAI. The studio still accepts a pasted story or a link and builds an English or Chinese episode on the spot. The EN / 中文 control switches generated copy. The rest of the interface stays in English. Finished audio is labeled as an AI-generated voice. The product name on the page is HypeCast. The bot is @HypeCastAI. A take is a take. The interface does not say flash.
+The homepage says you can get a short take minutes after you reply @HypeCastAI. The studio still accepts a pasted story or a link and builds an English episode on the spot. Scripts, audio, and transcripts are English only. Finished audio is labeled as an AI-generated voice. The product name on the page is HypeCast. The bot is @HypeCastAI. A take is a take. The interface does not say flash.
 
 ## Stack
 
@@ -72,8 +72,8 @@ Optional. Defaults are in `.env.example`.
 | `FREE_FLASHES_PER_DAY` | `3` | Takes per account. Resets at midnight Pacific. |
 | `FLASH_AUDIO_DAILY_CAP` | `8` | Global voiced takes per Pacific day. Past this, the take is transcript-only. |
 | `DAILY_AUDIO_CAP` | `2` | Voiced public daily episodes per Pacific day. Separate from takes. Past this, the pending stage fails and the live episode stays. |
-| `DAILY_HOST_PRO` | `Fern` | Name of the pro host (speaker id `mira`, voice `GEMINI_TTS_VOICE_HOST`). |
-| `DAILY_HOST_CON` | `Sisyphus` | Name of the con host (speaker id `ren`, voice `GEMINI_TTS_VOICE_SKEPTIC`). |
+| `DAILY_HOST_FERN` | `Fern` | Display name for speaker id `mira`. `DAILY_HOST_PRO` is still read as a fallback. |
+| `DAILY_HOST_SISYPHUS` | `Sisyphus` | Display name for speaker id `ren`. `DAILY_HOST_CON` is still read as a fallback. |
 | `X_REPLY_DAILY_CAP` | `60` | Global replies per Pacific day. An ack and a ready reply each count. Only a successful post counts. |
 | `READY_REPLY_ENABLED` | on | `false` keeps the instant reply and skips the ready ping. |
 | `X_READ_DAILY_CAP` | `100` | Read budget used for the 70% alert. |
@@ -82,16 +82,16 @@ Optional. Defaults are in `.env.example`.
 | `HYPECAST_PAUSED` | unset | `true` stops reads and replies, keeps the queue, and shows a site banner. |
 | `DAILY_PERSONAL_ENABLED` | unset | `true` turns the next-morning personal episode back on. |
 | `RESEND_API_KEY` | unset | With `ALERT_EMAIL`, sends one cap email. Otherwise the alert is stored for `/admin`. |
-| `GEMINI_TTS_VOICE_HOST` | `Schedar` | Fern (`mira`). Even, gender-neutral. |
-| `GEMINI_TTS_VOICE_SKEPTIC` | `Sadaltager` | Sisyphus (`ren`). Knowledgeable, gender-neutral. |
+| `GEMINI_TTS_VOICE_FERN` | `Schedar` | Fern (`mira`). Even, gender-neutral. `GEMINI_TTS_VOICE_HOST` is still read as a fallback. |
+| `GEMINI_TTS_VOICE_SISYPHUS` | `Sadaltager` | Sisyphus (`ren`). Knowledgeable, gender-neutral. `GEMINI_TTS_VOICE_SKEPTIC` is still read as a fallback. |
 | `OPENAI_MODEL` | `gpt-4o-mini` | Chat model. |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | API origin. |
 | `OPENAI_TTS_MODEL` | `gpt-4o-mini-tts` | Speech model. |
-| `OPENAI_TTS_VOICE_HOST` | `coral` | Mira, when OpenAI speaks. |
-| `OPENAI_TTS_VOICE_SKEPTIC` | `ash` | Ren, when OpenAI speaks. |
+| `OPENAI_TTS_VOICE_FERN` | `coral` | Fern, when OpenAI speaks. `OPENAI_TTS_VOICE_HOST` is still read as a fallback. |
+| `OPENAI_TTS_VOICE_SISYPHUS` | `ash` | Sisyphus, when OpenAI speaks. `OPENAI_TTS_VOICE_SKEPTIC` is still read as a fallback. |
 | `SUPABASE_AUDIO_BUCKET` | `hypecast-audio` | Private bucket for MP3s. |
 | `HYPECAST_DEMO_HANDLE` | `alice` | Homepage demo episode. |
-| `PERSONAL_EPISODE_LANGUAGE` | `en` | Language of episodes built from X. `en` or `zh`. |
+| `PERSONAL_EPISODE_LANGUAGE` | `en` | Ignored. Episodes built from X are English only. |
 | `X_API_BASE_URL` | `https://api.x.com` | X API origin. |
 | `X_MOCK` | on, if no bearer token | `1` forces the fixture. Leave unset in production. |
 | `HYPECAST_MOCK` | on, if neither Gemini nor OpenAI key is set | `1` forces template scripts and tones. |
@@ -160,4 +160,4 @@ The pipeline shape comes from [hacker-podcast](https://github.com/miantiao-me/ha
 
 Dialogue patterns come from [podcastfy](https://github.com/souzatharsis/podcastfy) by Tharsis Souza and [open-notebooklm](https://github.com/gabrielchua/open-notebooklm) by Gabriel Chua, both Apache-2.0. The prompt in `lib/script/prompts.ts` was written for HypeCast. It follows those patterns. It does not copy their prompt text.
 
-Qwen3-TTS and MiniMax are stubbed so a later Chinese voice can replace OpenAI. The studio can still generate Chinese with the current OpenAI voices. There is no Stripe, Sign in with X, DMs, likes, or bookmarks.
+Qwen3-TTS and MiniMax are stubbed. Scripts, audio, and transcripts are English only. There is no Stripe, Sign in with X, DMs, likes, or bookmarks.

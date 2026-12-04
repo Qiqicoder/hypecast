@@ -20,7 +20,7 @@ import { synthesizeMinimax } from "../lib/tts/minimax"
 process.env.HYPECAST_MOCK = "1"
 process.env.HYPECAST_DATA_DIR = mkdtempSync(path.join(tmpdir(), "hypecast-test-"))
 
-test("mock pipeline writes a playable MP3 in English and Chinese", async () => {
+test("mock pipeline writes a playable English MP3, even if zh is requested", async () => {
   for (const language of ["en", "zh"] as const) {
     const created = await createJob({
       title: "CellGemma aims at cancer-therapy search",
@@ -30,18 +30,19 @@ test("mock pipeline writes a playable MP3 in English and Chinese", async () => {
     })
     assert.equal(created.status, "queued")
     assert.equal(created.mock, true)
+    assert.equal(created.language, "en")
 
     const ready = await advanceJob(created.id, { budgetMs: 60_000 })
     assert.equal(ready.status, "ready", ready.error)
     assert.ok(ready.script)
-    assert.equal(ready.script.language, language)
-    assert.equal(ready.script.lines[0]?.speaker, "mira")
+    assert.equal(ready.script.language, "en")
+    assert.equal(ready.script.lines[0]?.speaker, "ren")
     assert.equal(ready.script.lines.at(-1)?.speaker, "mira")
-    assert.ok(ready.script.lines.some((line) => line.speaker === "ren"))
+    assert.ok(ready.script.lines.some((line) => line.speaker === "mira"))
     assert.ok(ready.script.lines.some((line) => line.text.includes("CellGemma")))
-    if (language === "zh") {
-      assert.match(ready.script.lines.map((line) => line.text).join(""), /[\u4e00-\u9fff]/)
-    }
+    assert.equal(/[\u4e00-\u9fff]/.test(ready.script.lines.map((line) => line.text).join("")), false)
+    assert.ok(ready.script.coverHook)
+    assert.equal(ready.script.coverMotif, "model")
     assert.equal(ready.progress, 100)
     assert.equal(ready.audioUrl, `/api/jobs/${created.id}/audio`)
 
@@ -78,7 +79,7 @@ test("parseScript accepts fenced JSON and speaker aliases", () => {
           { speaker: "Person2", text: "Then it is a claim, not a result." },
           { speaker: "mira", text: "Who is worse off if we believe it?" },
           { speaker: "ren", text: "Anyone who cannot check the work." },
-          { speaker: "女", text: "That is the smaller version." },
+          { speaker: "fern", text: "That is the smaller version." },
           { speaker: "mira", text: "See you next time." },
         ],
       }) +
@@ -114,8 +115,11 @@ test("system prompt keeps the two-host contract", () => {
   assert.match(prompt, /mira/)
   assert.match(prompt, /ren/)
   assert.match(prompt, /JSON/)
-  assert.match(prompt, /challenge/i)
-  assert.match(prompt, /Simplified Chinese/)
+  assert.match(prompt, /Sisyphus/)
+  assert.match(prompt, /Fern/)
+  assert.match(prompt, /English/)
+  assert.match(prompt, /Do not describe either host with he or she/)
+  assert.equal(/Simplified Chinese/.test(prompt), false)
 })
 
 test("mock script names the story", () => {

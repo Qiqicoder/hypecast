@@ -1,4 +1,5 @@
 import { geminiScriptModelList } from "@/lib/config"
+import { coverFields } from "@/lib/cover-art"
 import { allowedUrls, dailyCta, dailyLang, dailySubtitle, hostCast, wordCount, type DailyLang } from "@/lib/daily/script"
 import { validateDraft, type DailyScript } from "@/lib/daily/generate"
 import { podcastFormat } from "@/lib/format"
@@ -29,6 +30,8 @@ export interface ScriptBuildState {
   version: 1
   outlineDone: boolean
   title: string
+  coverHook?: string
+  coverMotif?: import("@/lib/types").CoverMotif
   chapters: OutlineChapter[]
   /** Index of the next chapter to write. */
   next: number
@@ -76,11 +79,11 @@ export function plannedChapters(stories: DailyStory[]): OutlineChapter[] {
   const total = Math.round((band.targetMin + band.targetMax) / 2)
   const storyShare = Math.max(120, Math.round((total - 260) / Math.max(1, stories.length)))
   return [
-    { id: "open", label: "Open", beats: "Hosts introduce themselves; hook the most debatable story.", targetWords: 110 },
+    { id: "open", label: "Open", beats: "Sisyphus and Fern introduce themselves; Fern hooks the story worth starting with; Sisyphus adds what is actually new.", targetWords: 110 },
     ...stories.map((story, index) => ({
       id: `story-${index}`,
       label: story.title,
-      beats: `Pro case, con pushback, one short clash${index < stories.length - 1 ? ", handoff to the next story" : ""}.`,
+      beats: `Fern frames the story, Sisyphus explains what is new, Fern explains why it matters and asks one clarifying or counter question, Sisyphus answers${index < stories.length - 1 ? ", then a handoff to the next story" : ""}.`,
       targetWords: storyShare,
     })),
     { id: "connect", label: "What connects these", beats: "One shared tension, or say honestly that the picks do not share one.", targetWords: 90 },
@@ -136,12 +139,11 @@ function parseJson(raw: string): Record<string, unknown> {
 }
 
 function storyBlock(story: DailyStory, index: number, context: string): string {
-  const hosts = hostCast()
   return [
     `Story ${index} — ${story.title}`,
     `Why it is timely (context, do not read as a caption): ${story.whyToday || story.summary}`,
-    `${hosts.pro}'s case, spoken only by mira: ${story.pro || story.summary}`,
-    `${hosts.con}'s pushback, spoken only by ren: ${story.con || story.debate}`,
+    `Material, not assigned to a host — one angle: ${story.pro || story.summary}`,
+    `Material, not assigned to a host — another angle: ${story.con || story.debate}`,
     `Source URLs:\n${story.urls.join("\n")}`,
     `Page text, context only:\n${context || "(none)"}`,
   ].join("\n")
@@ -150,9 +152,12 @@ function storyBlock(story: DailyStory, index: number, context: string): string {
 async function outlineStep(build: ScriptBuildState, stories: DailyStory[], fetchImpl: FetchLike): Promise<void> {
   const hosts = hostCast()
   const planned = plannedChapters(stories)
-  const system = `You plan one HypeCast Daily episode, a two-host conversation between ${hosts.pro} (mira) and ${hosts.con} (ren). Return JSON only:
-{"title": string, "chapters": [{"id": string, "beats": string, "targetWords": number}]}
-Title: at most 60 characters, a plain noun phrase that leads with the most debatable story. No date, no question mark.
+  const system = `You plan one HypeCast Daily episode, a two-host conversation between ${hosts.sisyphus} (ren) and ${hosts.fern} (mira).
+${hosts.sisyphus} explains the technology and what is actually new. ${hosts.fern} tells the story, explains why it matters, and asks a clarifying or counter question. Do not assign pro or con angles to a host. Write in English. Do not use he or she.
+Also choose cover art: "cover_hook" (2 to 4 words, at most 24 characters) and "cover_motif" (one of model, chip, open_source, agent, robot, compute, policy, data).
+Return JSON only:
+{"title": string, "cover_hook": string, "cover_motif": string, "chapters": [{"id": string, "beats": string, "targetWords": number}]}
+Title: at most 60 characters, a plain noun phrase that leads with the most timely story. No date, no question mark.
 Use exactly these chapter ids in order: ${planned.map((chapter) => chapter.id).join(", ")}.
 beats: 1 or 2 sentences on what the hosts cover in that chapter. targetWords: suggested spoken words.`
   const user = [
@@ -163,6 +168,14 @@ beats: 1 or 2 sentences on what the hosts cover in that chapter. targetWords: su
   const data = parseJson(await callGemini(system, user, fetchImpl))
   const title = typeof data.title === "string" ? data.title.trim() : ""
   if (title) build.title = title
+  const cover = coverFields({
+    hook: data.cover_hook ?? data.coverHook,
+    motif: data.cover_motif ?? data.coverMotif,
+    title: build.title || stories[0]?.title || "HypeCast Daily",
+    extra: stories.map((story) => story.title).join(" "),
+  })
+  build.coverHook = cover.coverHook
+  build.coverMotif = cover.coverMotif
   const returned = Array.isArray(data.chapters) ? (data.chapters as Array<Record<string, unknown>>) : []
   build.chapters = planned.map((chapter) => {
     const match = returned.find((item) => item.id === chapter.id)
@@ -190,12 +203,13 @@ async function chapterStep(build: ScriptBuildState, stories: DailyStory[], lang:
       : stories.map((story, index) => `Story ${index} — ${story.title}: ${story.summary || story.whyToday}`)
   const previousTail = build.lines.slice(-2).map((line) => `${line.speaker}: ${line.text}`).join("\n")
   const cta = dailyCta(lang)
-  const system = `You write ONE chapter of a HypeCast Daily episode, a two-host conversation.
-- "mira" is ${hosts.pro}. ${hosts.pro === "Fern" ? "Unhurried, logical, the storyteller; makes the case." : "Makes the case."}
-- "ren" is ${hosts.con}. Pushes back calmly on cost, evidence, and failure modes.
+  const system = `You write ONE chapter of a HypeCast Daily episode, a two-host conversation in English.
+- "ren" is ${hosts.sisyphus}. ${hosts.sisyphus} explains the technology and what is actually new, calm and measured. Catchphrase, at most once in the whole episode: "Here's what's actually new."
+- "mira" is ${hosts.fern}. ${hosts.fern} tells the story, explains why it matters, and asks a clarifying or counter question. Catchphrase, at most once in the whole episode: "Here's why this matters."
+Do not assign pro or con angles to a host. Both reach conclusions from the evidence. Do not use he or she. Do not use old host names (Mira, Ren, Hype, Hold on).
 Sound like two people talking. No meta narration, no "today's lead is", no "there are N stories", no like-counts.
 Chapter "${chapter.id}" (${chapter.label}): ${chapter.beats}
-${chapter.id === "open" ? `Both hosts say their own names in this chapter.` : ""}
+${chapter.id === "open" ? `${hosts.sisyphus} opens with "Good morning. I'm ${hosts.sisyphus}." ${hosts.fern} follows with "And I'm ${hosts.fern}. This is HypeCast Daily," plus the date. Both say their own names.` : ""}
 ${isLast ? `The last line of this chapter must be exactly: ${cta}` : "End with a natural handoff."}
 Write about ${chapter.targetWords} words (spoken). Every line has sourceUrl copied from the story URLs.
 Return JSON only: {"lines": [{"speaker": "mira"|"ren", "text": string, "sourceUrl": string}]}`
@@ -241,12 +255,19 @@ export function chaptersFromBuild(build: ScriptBuildState, stories: DailyStory[]
   return chapters
 }
 
-export function assemble(build: ScriptBuildState, stories: DailyStory[], date: string, lang: DailyLang): DailyScript {
+export function assemble(build: ScriptBuildState, stories: DailyStory[], date: string, _lang: DailyLang): DailyScript {
+  void _lang
   const title = build.title || stories[0]?.title || "HypeCast Daily"
+  const cover = coverFields({
+    hook: build.coverHook,
+    motif: build.coverMotif,
+    title,
+    extra: stories.map((story) => story.title).join(" "),
+  })
   return {
     title,
     subtitle: dailySubtitle(date, stories.length),
-    script: { title, language: lang, lines: build.lines },
+    script: { title, language: "en", lines: build.lines, coverHook: cover.coverHook, coverMotif: cover.coverMotif },
     chapters: chaptersFromBuild(build, stories),
   }
 }

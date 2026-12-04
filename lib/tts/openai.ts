@@ -2,13 +2,15 @@ import { openaiBaseUrl } from "@/lib/config"
 import type { Speaker } from "@/lib/types"
 
 const VOICE_INSTRUCTIONS: Record<Speaker, string> = {
-  mira: "Warm podcast host. Curious, clear, unhurried. Conversational, not announcer-like.",
-  ren: "Dry, precise skeptic. Measured pace, low drama, never sarcastic.",
+  mira: "Unhurried, clear storyteller. Conversational, not announcer-like. Mid pitch, no theatrical contrast.",
+  ren: "Calm, measured technical read. Steady pace, low drama, precise without showing off.",
 }
 
 export function openAiVoice(speaker: Speaker): string {
-  if (speaker === "mira") return process.env.OPENAI_TTS_VOICE_HOST?.trim() || "coral"
-  return process.env.OPENAI_TTS_VOICE_SKEPTIC?.trim() || "ash"
+  if (speaker === "mira") {
+    return process.env.OPENAI_TTS_VOICE_FERN?.trim() || process.env.OPENAI_TTS_VOICE_HOST?.trim() || "coral"
+  }
+  return process.env.OPENAI_TTS_VOICE_SISYPHUS?.trim() || process.env.OPENAI_TTS_VOICE_SKEPTIC?.trim() || "ash"
 }
 
 export async function synthesizeOpenAi(text: string, speaker: Speaker): Promise<Buffer> {
