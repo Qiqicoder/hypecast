@@ -90,6 +90,8 @@ export function Studio() {
           title: title.trim(),
           text: text.trim(),
           url: url.trim(),
+          // English only (spec 06). The API schema still requires the field.
+          language: "en",
           storyId,
         }),
       })
