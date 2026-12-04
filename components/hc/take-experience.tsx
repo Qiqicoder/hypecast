@@ -160,7 +160,8 @@ export function TakeWaiting({ data, waited }: { data: PublicTake; waited: number
             </div>
             <p className="mt-3 text-[12px] text-muted-foreground">
               {data.handle ? <span className="text-ink/70">@{data.handle}&apos;s take · </span> : null}
-              {data.eta_label ?? "Usually ready in about 2 minutes."} We&apos;ll reply on X when it&apos;s ready.
+              {data.eta_label ?? "Usually ready in about 2 minutes."}{" "}
+              {data.origin === "web" ? "This page updates by itself, so you can keep it open or bookmark it." : "We'll reply on X when it's ready."}
             </p>
           </>
         )}
