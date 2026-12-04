@@ -4,7 +4,7 @@ import type { DailyEpisode } from "@/lib/daily/types"
 import type { PublicTake } from "@/lib/flash/public-take"
 
 /** Daily episode from the store → the shared view model. Pure; safe on server or client. */
-export function dailyToEpisode(episode: DailyEpisode, shareUrl: string | null): EpisodeData {
+export function dailyToEpisode(episode: DailyEpisode, shareUrl: string | null, coverImageId: string | null = null): EpisodeData {
   const script = episode.script
   const hook = script?.coverHook ?? null
   const chapterStarts = new Map((episode.chapterTimings ?? []).map((c) => [c.id, c.start_seconds]))
@@ -55,6 +55,7 @@ export function dailyToEpisode(episode: DailyEpisode, shareUrl: string | null): 
     coverTitle: title,
     art: artFor(script?.coverMotif, episode.date),
     theme: themeFor(episode.date),
+    coverImageId,
     audioUrl: episode.audioUrl,
     transcriptOnly: episode.transcriptOnly,
     duration,
@@ -68,7 +69,7 @@ export function dailyToEpisode(episode: DailyEpisode, shareUrl: string | null): 
 }
 
 /** Public take JSON → the shared view model. Takes carry no line timing yet, so it is estimated. */
-export function takeToEpisode(take: PublicTake): EpisodeData {
+export function takeToEpisode(take: PublicTake, coverImageId: string | null = null): EpisodeData {
   const id = take.id ?? "take"
   const rawTitle = take.title || take.script?.title || `@${take.handle}'s take`
   const title = headline(rawTitle, take.cover_hook)
@@ -92,6 +93,7 @@ export function takeToEpisode(take: PublicTake): EpisodeData {
     coverTitle: title,
     art: artFor(take.cover_motif, id),
     theme: themeFor(id),
+    coverImageId,
     audioUrl: take.audio_url ?? null,
     transcriptOnly: Boolean(take.transcript_only),
     duration,

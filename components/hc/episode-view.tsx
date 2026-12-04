@@ -4,7 +4,7 @@ import React from "react"
 import { AnimatePresence, LayoutGroup, animate, motion, useMotionValue, useReducedMotion, useSpring } from "motion/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { usePlayer, type Track } from "@/components/hc/audio-dock"
-import { CoverArt } from "@/components/hc/cover-art"
+import { EpisodeCover } from "@/components/hc/episode-cover"
 import { formatTime, type EpisodeData, type EpisodeLine } from "@/components/hc/episode-data"
 import { PlayButton, SkipButton } from "@/components/hc/play-button"
 import { sourceLabel } from "@/components/hc/source-label"
@@ -170,7 +170,13 @@ export function EpisodeView({
 
       <section className="grid items-center gap-8 md:grid-cols-[minmax(280px,0.95fr)_minmax(0,1.05fr)] md:gap-16">
         <TiltCover className="mx-auto w-[78%] max-w-[460px] md:w-full">
-          <CoverArt title={episode.coverTitle} theme={episode.theme} art={episode.art} label={episode.kind === "take" ? "HYPECAST TAKE" : "HYPECAST DAILY"} />
+          <EpisodeCover
+            coverImageId={episode.coverImageId}
+            title={episode.coverTitle}
+            theme={episode.theme}
+            art={episode.art}
+            label={episode.kind === "take" ? "HYPECAST TAKE" : "HYPECAST DAILY"}
+          />
         </TiltCover>
 
         <div className="min-w-0 text-center md:text-left">

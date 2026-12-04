@@ -47,7 +47,10 @@ export function TakeExperience({ id, initial }: { id: string; initial: PublicTak
   }, [id, done, data.found, waited])
 
   const ready = Boolean(data.found && data.status && READY.has(data.status))
-  const episode = useMemo(() => (ready ? takeToEpisode(data) : null), [ready, data])
+  const episode = useMemo(
+    () => (ready ? takeToEpisode(data, data.cover_image_url && data.id ? data.id : null) : null),
+    [ready, data],
+  )
 
   return (
     <AnimatePresence mode="wait">

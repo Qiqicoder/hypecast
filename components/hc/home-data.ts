@@ -3,7 +3,7 @@ import type { HomeEpisode } from "@/components/hc/home"
 import type { DailyEpisode } from "@/lib/daily/types"
 
 /** Daily episode → one row or feature on the home page. */
-export function toHome(episode: DailyEpisode): HomeEpisode {
+export function toHome(episode: DailyEpisode, coverImageId: string | null = null): HomeEpisode {
   const title = headline(episode.title, episode.script?.coverHook)
   const stories = episode.stories.length
   return {
@@ -16,6 +16,7 @@ export function toHome(episode: DailyEpisode): HomeEpisode {
     duration: episode.durationSeconds ? formatTime(episode.durationSeconds) : "",
     theme: themeFor(episode.date),
     art: artFor(episode.script?.coverMotif, episode.date),
+    coverImageId,
     audioUrl: episode.transcriptOnly ? null : episode.audioUrl,
   }
 }

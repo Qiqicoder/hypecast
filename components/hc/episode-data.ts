@@ -33,6 +33,8 @@ export interface EpisodeData {
   coverTitle: string
   art: CoverArtKind
   theme: CoverTheme
+  /** Episode id with a stored v4 cover PNG (`/api/covers/{id}`); null = use the SVG CoverArt fallback. */
+  coverImageId?: string | null
   audioUrl: string | null
   transcriptOnly: boolean
   duration: number
@@ -58,6 +60,7 @@ export function themeFor(key: string): CoverTheme {
 /** Backend `cover_motif` → one of the cut-paper compositions. */
 export function artFor(motif: string | null | undefined, fallbackKey: string): CoverArtKind {
   switch (motif) {
+    // Legacy backend keys.
     case "agent":
     case "robot":
     case "policy":
@@ -68,6 +71,16 @@ export function artFor(motif: string | null | undefined, fallbackKey: string): C
     case "data":
       return "orb"
     case "model":
+      return "chairs"
+    // v4 motif library keys (docs/cover-art-style.md section 3).
+    case "agents":
+      return "hands"
+    case "research":
+    case "business":
+      return "orb"
+    case "launch":
+    case "debate":
+    case "open":
       return "chairs"
     default:
       return (["chairs", "hands", "orb"] as const)[hash(fallbackKey) % 3]!

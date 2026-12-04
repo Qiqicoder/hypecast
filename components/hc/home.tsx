@@ -5,7 +5,7 @@ import Link from "next/link"
 import { motion, useReducedMotion } from "motion/react"
 import { useState } from "react"
 import { DockPlayButton } from "@/components/hc/audio-dock"
-import { CoverArt } from "@/components/hc/cover-art"
+import { EpisodeCover } from "@/components/hc/episode-cover"
 import type { CoverArtKind, CoverTheme } from "@/components/hc/episode-data"
 import { TiltCover } from "@/components/hc/episode-view"
 
@@ -19,6 +19,7 @@ export interface HomeEpisode {
   duration: string
   theme: CoverTheme
   art: CoverArtKind
+  coverImageId?: string | null
   audioUrl: string | null
 }
 
@@ -47,7 +48,7 @@ export function Home({ latest, archive, notice }: { latest: HomeEpisode | null; 
       <section className="grid items-center gap-10 md:grid-cols-[minmax(260px,0.85fr)_minmax(0,1.15fr)] md:gap-20">
         <Link href={`/d/${latest.date}`} aria-label={`Open ${latest.title}`} className="block">
           <TiltCover>
-            <CoverArt title={latest.title} theme={latest.theme} art={latest.art} sticker="A DIFFERENT ANGLE" />
+            <EpisodeCover coverImageId={latest.coverImageId} title={latest.title} theme={latest.theme} art={latest.art} sticker="A DIFFERENT ANGLE" />
           </TiltCover>
         </Link>
         <div className="min-w-0">
@@ -158,7 +159,7 @@ function ArchiveRow({ episode, index }: { episode: HomeEpisode; index: number })
     >
       <Link href={`/d/${episode.date}`} className="block overflow-hidden" tabIndex={-1} aria-hidden="true">
         <div className="transition-transform duration-500 ease-out group-hover:scale-[1.06] group-hover:-rotate-2">
-          <CoverArt title={episode.title} theme={episode.theme} art={episode.art} variant="thumb" />
+          <EpisodeCover coverImageId={episode.coverImageId} title={episode.title} theme={episode.theme} art={episode.art} variant="thumb" />
         </div>
       </Link>
       <div className="min-w-0">

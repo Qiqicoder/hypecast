@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { dailyToEpisode } from "@/components/hc/build-episode"
+import { storedCoverIds } from "@/lib/cover/stored-covers"
 import { EpisodeView } from "@/components/hc/episode-view"
 import { dailyOgTitle } from "@/lib/daily/script"
 import { getDailyByDate, getDailyBySlug, listDailyEpisodes } from "@/lib/daily/store"
@@ -14,7 +15,10 @@ export async function generateMetadata({ params }: { params: Promise<{ date: str
   if (!episode || episode.status !== "ready") return { title: "HypeCast Daily" }
   const title = dailyOgTitle(episode.title, episode.date)
   const description = episode.subtitle
-  const images = episode.coverUrl ? [new URL(episode.coverUrl, appUrl()).toString()] : undefined
+  // Link preview: prefer the stored v4 OG PNG; fall back to the stored cover_url (legacy SVG).
+  const storedOg = (await storedCoverIds()).has(episode.id) ? `/api/covers/${encodeURIComponent(episode.id)}?format=og` : null
+  const ogSource = storedOg ?? episode.coverUrl
+  const images = ogSource ? [new URL(ogSource, appUrl()).toString()] : undefined
   return { title: episode.title, description, openGraph: { title, description, images }, twitter: { title, description } }
 }
 
@@ -56,7 +60,7 @@ export default async function DailyDatePage({ params }: { params: Promise<{ date
 
   return (
     <EpisodeView
-      episode={dailyToEpisode(episode, shareUrl)}
+      episode={dailyToEpisode(episode, shareUrl, (await storedCoverIds()).has(episode.id) ? episode.id : null)}
       footer={
         <nav className="mt-14 flex justify-between gap-6 border-t border-line pt-6 text-[13px]">
           {prev ? (
