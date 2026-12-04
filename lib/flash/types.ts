@@ -35,6 +35,8 @@ export interface FlashCache {
   ackNextAt?: string | null
   readyNextAt?: string | null
   suppressReady?: boolean
+  /** Line-by-line VoiceStudio progress (pipeline internal). */
+  voice?: import("@/lib/tts/line-voice").VoiceBuildState
 }
 
 export interface FlashJob {

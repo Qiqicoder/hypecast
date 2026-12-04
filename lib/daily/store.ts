@@ -90,7 +90,8 @@ export async function dailyVoicesUsed(day: string): Promise<number> {
   return (await listDailyEpisodes()).filter((episode) => episode.voicedAt && pacificDay(new Date(episode.voicedAt)) === day).length
 }
 
-const STALE_MS = 3 * 60 * 1000
+// A voicing tick can run up to the 300 s function limit, so a claim is only stale after 7 minutes.
+const STALE_MS = 7 * 60 * 1000
 
 /** Claim the pending stage. A claim older than 3 minutes can be taken again. Live fields stay put. */
 export async function claimDaily(id: string, now = new Date()): Promise<DailyEpisode | null> {

@@ -19,6 +19,7 @@ import type { CachedPost, FlashJob } from "@/lib/flash/types"
 import { writeEpisodeAudio } from "@/lib/jobs/store"
 import { uploadEpisodeAudio } from "@/lib/supabase"
 import { synthesizeEpisode } from "@/lib/tts/episode"
+import { concatLineClips, advanceLineVoice, loadLineClips, newVoiceBuild, voiceStudioPrimary } from "@/lib/tts/line-voice"
 import { synthesizeGeminiEpisodeBudget } from "@/lib/tts/gemini"
 import { createXClient } from "@/lib/x/client"
 import { postUrl } from "@/lib/x/fixture"
@@ -34,11 +35,12 @@ export async function runFlashWorker(options: { client?: XClient; now?: Date } =
   const job = await claimFlash(now)
   if (!job) return deliverHeld(client, now)
   await ensureAck(job, client, now)
-  if (timedOut(job, now)) {
+  const voicing = voiceInProgress(job)
+  if (timedOut(job, now) && !voicing) {
     await timeoutJob(job, client, now)
     return job
   }
-  if (job.attempts > MAX_ATTEMPTS) {
+  if (job.attempts > MAX_ATTEMPTS && !voicing) {
     if (job.cachedText.script) await shipText(job, client, now)
     else await finishFailed(job, client, now, "failed")
     return job
@@ -50,7 +52,13 @@ export async function runFlashWorker(options: { client?: XClient; now?: Date } =
       return job
     }
     await writeScript(job)
-    await voice(job, now)
+    const voiced = await voice(job, now)
+    if (!voiced) {
+      // Line voicing is not finished; the next flash-worker tick continues it.
+      job.status = "queued"
+      await saveFlash(job)
+      return job
+    }
     await markReady(job, client, now)
     return job
   } catch (error) {
@@ -134,20 +142,52 @@ async function writeScript(job: FlashJob): Promise<void> {
   await saveFlash(job)
 }
 
-async function voice(job: FlashJob, now: Date): Promise<void> {
-  if (job.cachedText.audioUrl || job.cachedText.transcriptOnly || !job.cachedText.script) return
+const VOICE_WINDOW_MS = 60 * 60 * 1000
+
+/** True while VoiceStudio line clips are partly done and the voice window is open. */
+function voiceInProgress(job: FlashJob, now = new Date()): boolean {
+  const voice = job.cachedText.voice
+  if (!voice || job.cachedText.audioUrl || job.cachedText.transcriptOnly) return false
+  return now.getTime() - Date.parse(job.receivedAt) < VOICE_WINDOW_MS
+}
+
+/** Returns false when line voicing should continue on a later tick. */
+async function voice(job: FlashJob, now: Date): Promise<boolean> {
+  if (job.cachedText.audioUrl || job.cachedText.transcriptOnly || !job.cachedText.script) return true
   const day = pacificDay(now)
   const usage = await usageFor(day)
   if (usage.audio >= audioCap()) {
     job.cachedText.transcriptOnly = true
-    return
+    return true
   }
   job.status = "voicing"
   await saveFlash(job)
   try {
-    const spoken = shouldMock()
-      ? await synthesizeEpisode(job.cachedText.script, true)
-      : await synthesizeGeminiEpisodeBudget(job.cachedText.script, podcastFormat().tts.flashMaxCalls)
+    let spoken: Buffer
+    if (shouldMock()) {
+      spoken = await synthesizeEpisode(job.cachedText.script, true)
+    } else if (voiceStudioPrimary() && job.cachedText.voice?.provider !== "gemini") {
+      const state = job.cachedText.voice ?? newVoiceBuild(job.cachedText.script.lines.length)
+      const result = await advanceLineVoice(state, job.cachedText.script.lines, {
+        kind: "flash",
+        id: job.id,
+        tickStartedAt: now.getTime(),
+        onLine: async (progress) => {
+          job.cachedText.voice = progress
+          job.claimedAt = new Date().toISOString()
+          await saveFlash(job)
+        },
+      })
+      job.cachedText.voice = result.state
+      if (result.outcome !== "complete") {
+        if (result.outcome === "fallback") job.error = result.state.fallbackReason
+        await saveFlash(job)
+        return false
+      }
+      spoken = concatLineClips(await loadLineClips(result.state))
+    } else {
+      spoken = await synthesizeGeminiEpisodeBudget(job.cachedText.script, podcastFormat().tts.flashMaxCalls)
+    }
     const delivered = await deliverAudio(spoken)
     await writeEpisodeAudio(job.id, delivered.audio)
     await uploadEpisodeAudio(job.id, delivered.audio)
@@ -164,6 +204,7 @@ async function voice(job: FlashJob, now: Date): Promise<void> {
     job.cachedText.audioUrl = undefined
     job.error = error instanceof Error ? error.message : "Voice failed."
   }
+  return true
 }
 
 async function markReady(job: FlashJob, client: XClient, now: Date): Promise<void> {

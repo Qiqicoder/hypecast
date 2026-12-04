@@ -23,6 +23,8 @@ export interface SpeechGroup {
   audio: Buffer
   lineStart: number
   lineEnd: number
+  /** Place a sting before this group. Default: before every group after the first. */
+  stingBefore?: boolean
 }
 
 
@@ -95,7 +97,7 @@ export async function planMixParts(groups: SpeechGroup[]): Promise<TimelinePart[
 
   let cursor = voiceStart
   groups.forEach((group, index) => {
-    if (index > 0) {
+    if (index > 0 && (group.stingBefore ?? true)) {
       if (sting) {
         const gap = fromPack ? PACK_MIX.stingGapS : 0
         cursor += gap

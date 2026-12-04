@@ -12,6 +12,15 @@ import { safeAudioVersion, writeVersionedEpisodeAudio } from "@/lib/jobs/store"
 import { uploadEpisodeAudio, uploadEpisodeCover } from "@/lib/supabase"
 import { podcastFormat } from "@/lib/format"
 import { synthesizeEpisode } from "@/lib/tts/episode"
+import {
+  advanceLineVoice,
+  loadLineClips,
+  newVoiceBuild,
+  readVoice,
+  stripVoice,
+  voiceStudioPrimary,
+  withVoice,
+} from "@/lib/tts/line-voice"
 import { groupScriptForSpeech, synthesizeGeminiGroups } from "@/lib/tts/gemini"
 import { appUrl } from "@/lib/x/ack"
 
@@ -56,7 +65,7 @@ export async function acceptDaily(request: DailyRequest, now = new Date()): Prom
 }
 
 /** One checkpoint: script, then speech and upload, then an atomic swap onto the live row. */
-export async function advanceDaily(id: string, now = new Date()): Promise<DailyEpisode | null> {
+export async function advanceDaily(id: string, now = new Date(), tickStartedAt = Date.now()): Promise<DailyEpisode | null> {
   if (hypecastPaused()) return getDaily(id)
   const episode = await claimDaily(id, now)
   if (!episode) return getDaily(id)
@@ -94,7 +103,44 @@ export async function advanceDaily(id: string, now = new Date()): Promise<DailyE
       if (!episode.pendingScript) throw new Error("The pending script is missing.")
       const used = await dailyVoicesUsed(pacificDay(now))
       if (used >= dailyAudioCap()) throw new Error("Daily audio cap reached.")
-      const spoken = await speakSegments(episode.pendingScript, episode.pendingChapters)
+      let spoken: SpeechGroup[]
+      const voice = readVoice(episode.pendingScript)
+      const useLineVoice = voiceStudioPrimary() && voice?.provider !== "gemini"
+      if (useLineVoice) {
+        const state = voice ?? newVoiceBuild(episode.pendingScript.lines.length)
+        const result = await advanceLineVoice(state, episode.pendingScript.lines, {
+          kind: "daily",
+          id: episode.id,
+          tickStartedAt,
+          onLine: async (progress) => {
+            episode.pendingScript = withVoice(episode.pendingScript!, progress)
+            episode.pendingClaimedAt = new Date().toISOString()
+            await saveDaily(episode)
+          },
+        })
+        if (result.outcome !== "complete") {
+          // Save line progress and stay in "tts"; the next cron tick continues.
+          episode.pendingScript = withVoice(episode.pendingScript, result.state)
+          episode.pendingError =
+            result.outcome === "error" || result.outcome === "busy" || result.outcome === "fallback"
+              ? (result.state.fallbackReason ?? result.state.lastError)?.slice(0, 500) ?? null
+              : null
+          episode.pendingClaimedAt = null
+          await saveDaily(episode)
+          return episode
+        }
+        const clips = await loadLineClips(result.state)
+        const chapterStarts = new Set(episode.pendingChapters.map((chapter) => chapter.lineStart))
+        spoken = clips.map((audio, index) => ({
+          audio,
+          lineStart: index,
+          lineEnd: index + 1,
+          stingBefore: index > 0 && chapterStarts.has(index),
+        }))
+        episode.pendingScript = withVoice(episode.pendingScript, result.state)
+      } else {
+        spoken = await speakSegments(episode.pendingScript, episode.pendingChapters)
+      }
       const parts = await planMixParts(spoken)
       const mixed = parts ? buildMixedWav(parts) : spoken[0]!.audio
       const delivered = await deliverAudio(mixed)
@@ -281,7 +327,7 @@ function swapPending(episode: DailyEpisode, now: Date) {
   if (!episode.pendingScript || !episode.pendingAudioUrl) throw new Error("The pending episode is not ready to publish.")
   episode.title = episode.pendingTitle
   episode.subtitle = episode.pendingSubtitle
-  episode.script = episode.pendingScript
+  episode.script = stripVoice(episode.pendingScript)
   episode.chapters = episode.pendingChapters
   if (episode.pendingStories.length) episode.stories = episode.pendingStories
   episode.audioUrl = episode.pendingAudioUrl
