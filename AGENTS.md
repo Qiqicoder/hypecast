@@ -282,4 +282,4 @@ English only. Scripts, audio, and transcripts are English. A `lang: "zh"` on `PO
 
 Flash: only an English thread gets a take. Chinese and other non-English threads get the T4 `non_english` reply.
 
-Cover art fields `cover_hook` and `cover_motif` are documented in `docs/cover-art-style.md` and returned by `GET /api/episodes/:id` and `GET /api/e/:id`.
+Cover art fields `cover_hook`, `cover_motif` and `cover_image_url` (nullable PNG cover URL) are documented in `docs/cover-art-style.md` and returned by `GET /api/episodes/:id` and `GET /api/e/:id`. The v4 cover renderer (bright blend, charcoal Roboto Serif ExtraBold 800 title, cut-paper motif; `lib/cover/v4-renderer.ts`) is registered on the seam in `lib/cover/renderer.ts` by the daily publish path and stores `{id}-cover.png` (1600×1600), `{id}-thumb.png` (400×400) and `{id}-og.png` (1200×630). `cover_motif` uses Ziying's enum: launch, debate, agents, compute, open, policy, research, business.

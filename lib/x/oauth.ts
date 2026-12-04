@@ -35,14 +35,81 @@ export async function forceRefreshUserToken(options: TokenCallOptions = {}): Pro
   return refreshed.accessToken
 }
 
+export interface PostTweetOptions extends TokenCallOptions {
+  /** Media ids from uploadUserMedia. Sent as media.media_ids. */
+  mediaIds?: string[]
+}
+
 export async function postUserTweet(
   text: string,
-  options: TokenCallOptions = {},
-): Promise<{ id: string; text: string }> {
-  const payload = await postWithUserToken({ text }, options, "post")
+  options: PostTweetOptions = {},
+): Promise<{ id: string; text: string; mediaIds: string[] }> {
+  const mediaIds = (options.mediaIds ?? []).filter(Boolean)
+  const payload = await postWithUserToken(
+    mediaIds.length ? { text, media: { media_ids: mediaIds } } : { text },
+    options,
+    "post",
+  )
   const id = payload.data?.id
   if (!id) throw new Error("X post did not return an id.")
-  return { id, text }
+  return { id, text, mediaIds }
+}
+
+export type TweetImageType = "image/png" | "image/jpeg" | "image/gif" | "image/webp"
+
+/** Detects a supported tweet image type from magic bytes. */
+export function detectImageType(bytes: Buffer): TweetImageType | null {
+  if (bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png"
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg"
+  if (bytes.length >= 6 && ["GIF87a", "GIF89a"].includes(bytes.subarray(0, 6).toString("ascii"))) return "image/gif"
+  if (bytes.length >= 12 && bytes.subarray(0, 4).toString("ascii") === "RIFF" && bytes.subarray(8, 12).toString("ascii") === "WEBP") return "image/webp"
+  return null
+}
+
+/** X limit for tweet_image. */
+export const MAX_TWEET_IMAGE_BYTES = 5 * 1024 * 1024
+
+/**
+ * Uploads one image with the v2 simple upload (POST /2/media/upload, multipart,
+ * media_category=tweet_image) and returns its media id. Needs the OAuth 2.0 user
+ * token to include the media.write scope. Retries once after a 401 like posts.
+ */
+export async function uploadUserMedia(
+  image: Buffer,
+  options: TokenCallOptions & { mediaType?: TweetImageType } = {},
+): Promise<{ id: string }> {
+  const mediaType = options.mediaType ?? detectImageType(image)
+  if (!mediaType) throw new Error("Media must be a PNG, JPEG, GIF or WEBP image.")
+  if (image.length > MAX_TWEET_IMAGE_BYTES) throw new Error("Media is larger than the 5 MB tweet image limit.")
+  const fetchImpl = options.fetch ?? fetch
+  const extension = mediaType.split("/")[1]!.replace("jpeg", "jpg")
+  const send = (token: string) => {
+    const form = new FormData()
+    form.append("media", new Blob([new Uint8Array(image)], { type: mediaType }), `cover.${extension}`)
+    form.append("media_category", "tweet_image")
+    form.append("media_type", mediaType)
+    return fetchImpl(`${xApiBase()}/2/media/upload`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+      signal: AbortSignal.timeout(30_000),
+    })
+  }
+  let token = await getUserAccessToken(options)
+  let response = await send(token)
+  if (response.status === 401) {
+    token = await forceRefreshUserToken(options)
+    response = await send(token)
+  }
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 240)
+    const scopeHint = response.status === 403 ? " The @HypeCastAI token may be missing the media.write scope." : ""
+    throw new Error(`X media upload failed (${response.status}).${scopeHint} ${detail}`)
+  }
+  const payload = (await response.json()) as { data?: { id?: string | number }; media_id_string?: string }
+  const id = payload.data?.id ?? payload.media_id_string
+  if (id === undefined || id === null || id === "") throw new Error("X media upload did not return a media id.")
+  return { id: String(id) }
 }
 
 export async function postUserReply(
@@ -59,7 +126,7 @@ export async function postUserReply(
 }
 
 async function postWithUserToken(
-  body: { text: string; reply?: { in_reply_to_tweet_id: string } },
+  body: { text: string; reply?: { in_reply_to_tweet_id: string }; media?: { media_ids: string[] } },
   options: TokenCallOptions,
   kind: "post" | "reply",
 ): Promise<{ data?: { id?: string } }> {

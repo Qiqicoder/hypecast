@@ -1,15 +1,19 @@
 export type Language = "en" | "zh"
 export type Speaker = "mira" | "ren"
-/** Cover geometry category. See docs/cover-art-style.md and lib/cover-art.ts. */
+/**
+ * Cover motif category, Ziying's fixed library (palette-from-ziying.md section 3,
+ * docs/cover-art-style.md). Older rows may still hold the previous enum
+ * (model, chip, open_source, agent, robot, data); lib/cover-art.ts maps them.
+ */
 export type CoverMotif =
-  | "model"
-  | "chip"
-  | "open_source"
-  | "agent"
-  | "robot"
+  | "launch"
+  | "debate"
+  | "agents"
   | "compute"
+  | "open"
   | "policy"
-  | "data"
+  | "research"
+  | "business"
 export type JobStatus = "queued" | "scripting" | "voicing" | "ready" | "error"
 export type TtsProviderId = "gemini" | "openai" | "qwen" | "minimax"
 export type LlmProviderId = "gemini" | "openai"
@@ -28,7 +32,7 @@ export interface Script {
   title: string
   language: Language
   lines: ScriptLine[]
-  /** 2–4 word cover title, at most 24 characters. */
+  /** Cover hook: 2 to 5 words, at most 28 characters. Colons and question marks kept; generic teasers rejected. */
   coverHook?: string
   /** Geometric motif category for cover art. */
   coverMotif?: CoverMotif

@@ -1,3 +1,4 @@
+import { canonicalCoverMotif } from "@/lib/cover-art"
 import { takeUrl } from "@/lib/flash/templates"
 import type { FailReason } from "@/lib/flash/templates"
 import type { FlashJob, FlashStatus } from "@/lib/flash/types"
@@ -27,6 +28,8 @@ export interface PublicTake {
   updated_at?: string
   cover_hook?: string
   cover_motif?: string
+  /** Stored PNG cover served by /api/covers/:id, or null until a renderer stores one. */
+  cover_image_url?: string | null
 }
 
 const STEPS: Record<string, { step: number; eta: string }> = {
@@ -60,7 +63,7 @@ export function toPublicTake(job: FlashJob | null): PublicTake {
   }
   if (script?.title) payload.title = script.title
   if (script?.coverHook) payload.cover_hook = script.coverHook
-  if (script?.coverMotif) payload.cover_motif = script.coverMotif
+  if (script?.coverMotif) payload.cover_motif = canonicalCoverMotif(script.coverMotif) ?? script.coverMotif
   if (job.cachedText.root) {
     payload.thread = {
       author: job.cachedText.root.author,

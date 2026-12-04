@@ -42,7 +42,7 @@ test("mock pipeline writes a playable English MP3, even if zh is requested", asy
     assert.ok(ready.script.lines.some((line) => line.text.includes("CellGemma")))
     assert.equal(/[\u4e00-\u9fff]/.test(ready.script.lines.map((line) => line.text).join("")), false)
     assert.ok(ready.script.coverHook)
-    assert.equal(ready.script.coverMotif, "model")
+    assert.equal(ready.script.coverMotif, "launch")
     assert.equal(ready.progress, 100)
     assert.equal(ready.audioUrl, `/api/jobs/${created.id}/audio`)
 
