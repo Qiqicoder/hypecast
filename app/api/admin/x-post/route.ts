@@ -114,7 +114,7 @@ async function loadImage(body: XPostBody): Promise<ImageResult> {
       ? await getDailyByDate(key).catch(() => null)
       : ((await getDailyBySlug(key).catch(() => null)) ?? (await getDaily(key).catch(() => null)))
     if (!episode) return { error: `No daily episode matches "${key}".`, status: 404 }
-    image = await downloadEpisodeCoverPng(episode.id, "square").catch(() => null)
+    image = await downloadEpisodeCoverPng(episode.id, "cover").catch(() => null)
     if (!image) return { error: "That episode has no stored PNG cover yet.", status: 404 }
   } else if (typeof body.imageBase64 === "string" && body.imageBase64.trim()) {
     const raw = body.imageBase64.trim().replace(/^data:[^;,]+;base64,/, "")

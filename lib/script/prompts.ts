@@ -44,7 +44,7 @@ Write every spoken line in conversational English.
 
 Also return cover art fields:
 - "cover_hook": the big words on the episode cover. 2 to 5 words, at most 28 characters (count spaces and punctuation). It must name THIS episode's subject or its tension: a named product, company, model or study, or the question the hosts argue about. Good shapes: "Subject: tension?" (e.g. "MedGemma 2: who decides?"), a short claim with a twist (e.g. "Prelude 9B: open, for real"). A question mark or colon is allowed. No dates, no hashtags, no emoji. NEVER use generic teaser phrases that could fit any episode, such as "Hear me out", "What if", "Who's in control", "A different angle", "Big news", "Let's talk", "Think again", "Plot twist", "Hot take", "Game changer".
-- "cover_motif": one of model, chip, open_source, agent, robot, compute, policy, data.
+- "cover_motif": one of launch, debate, agents, compute, open, policy, research, business: launch = new model/product release; debate = controversy or opposing views; agents = AI agents, robots, automation; compute = chips/compute; open = open source/open weights; policy = policy/safety/regulation; research = research, studies, future; business = funding/business.
 
 Output:
 Return one JSON object and nothing else. No markdown fence, no scratchpad, no commentary.

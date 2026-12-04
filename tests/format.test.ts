@@ -55,10 +55,10 @@ test("placeholder beds mix around speech", async () => {
 test("cover hook and motif follow the cover-art contract", () => {
   assert.equal(normalizeCoverHook("Orbital compute, and open weights", "ignored"), "Orbital compute and open")
   assert.ok(normalizeCoverHook("TooLongWordWithoutSpacesHere", "Open weights launch").length <= 28)
-  assert.equal(normalizeCoverMotif("open_source", ""), "open_source")
-  assert.equal(normalizeCoverMotif("open weights", "a new open-weight model"), "open_source")
+  assert.equal(normalizeCoverMotif("open_source", ""), "open")
+  assert.equal(normalizeCoverMotif("open weights", "a new open-weight model"), "open")
   const cover = coverFields({ title: "A humanoid robot leaves the lab" })
-  assert.equal(cover.coverMotif, "robot")
+  assert.equal(cover.coverMotif, "agents")
   assert.ok(cover.coverHook.split(" ").length >= 2)
   assert.ok(cover.coverHook.length <= 28)
 })

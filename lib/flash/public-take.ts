@@ -1,3 +1,4 @@
+import { canonicalCoverMotif } from "@/lib/cover-art"
 import { takeUrl } from "@/lib/flash/templates"
 import type { FailReason } from "@/lib/flash/templates"
 import type { FlashJob, FlashStatus } from "@/lib/flash/types"
@@ -62,7 +63,7 @@ export function toPublicTake(job: FlashJob | null): PublicTake {
   }
   if (script?.title) payload.title = script.title
   if (script?.coverHook) payload.cover_hook = script.coverHook
-  if (script?.coverMotif) payload.cover_motif = script.coverMotif
+  if (script?.coverMotif) payload.cover_motif = canonicalCoverMotif(script.coverMotif) ?? script.coverMotif
   if (job.cachedText.root) {
     payload.thread = {
       author: job.cachedText.root.author,

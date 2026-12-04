@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import test from "node:test"
 import { clipHook, isBannedCoverHook, normalizeCoverHook } from "../lib/cover-art"
-import { coverImagePath, coverPngObjectPath, renderAndStoreCover, renderCover, setCoverRenderer, storedCoverImageUrl } from "../lib/cover/renderer"
+import { coverImagePath, parseCoverFormat, coverPngObjectPath, renderAndStoreCover, renderCover, setCoverRenderer, storedCoverImageUrl } from "../lib/cover/renderer"
 
 process.env.HYPECAST_DATA_DIR = mkdtempSync(path.join(tmpdir(), "hypecast-cover-"))
 delete process.env.SUPABASE_URL
@@ -44,16 +44,20 @@ test("banned generic teasers are rejected and replaced by a subject fallback", (
 
 test("cover storage paths and public route paths", () => {
   assert.equal(coverPngObjectPath("abc-123"), "abc-123-cover.png")
-  assert.equal(coverPngObjectPath("abc-123", "wide"), "abc-123-cover-wide.png")
+  assert.equal(coverPngObjectPath("abc-123", "thumb"), "abc-123-thumb.png")
+  assert.equal(coverPngObjectPath("abc-123", "og"), "abc-123-og.png")
   assert.equal(coverImagePath("abc-123"), "/api/covers/abc-123")
-  assert.equal(coverImagePath("abc-123", "wide"), "/api/covers/abc-123?format=wide")
+  assert.equal(coverImagePath("abc-123", "og"), "/api/covers/abc-123?format=og")
+  assert.equal(parseCoverFormat("wide"), "og")
+  assert.equal(parseCoverFormat("square"), "cover")
+  assert.equal(parseCoverFormat(null), "cover")
 })
 
 test("cover seam renders nothing until a renderer is registered", async () => {
   setCoverRenderer(null)
   const input = { episodeId: "ep-none", hook: "MedGemma 2: who decides?", motif: null, date: "2026-12-03" } as const
-  assert.equal(await renderCover({ ...input, format: "square" }), null)
-  assert.deepEqual(await renderAndStoreCover(input), { square: false, wide: false })
+  assert.equal(await renderCover({ ...input, format: "cover" }), null)
+  assert.deepEqual(await renderAndStoreCover(input), { cover: false, thumb: false, og: false })
   assert.equal(await storedCoverImageUrl("ep-none"), null)
 
   const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("fake")])
@@ -65,8 +69,8 @@ test("cover seam renders nothing until a renderer is registered", async () => {
       return { png, width: 1, height: 1 }
     },
   })
-  assert.deepEqual(await renderAndStoreCover({ ...input, episodeId: "ep-test" }), { square: true, wide: true })
-  assert.deepEqual(calls, ["square", "wide"])
+  assert.deepEqual(await renderAndStoreCover({ ...input, episodeId: "ep-test" }), { cover: true, thumb: true, og: true })
+  assert.deepEqual(calls, ["cover", "thumb", "og"])
   assert.equal(await storedCoverImageUrl("ep-test"), "/api/covers/ep-test")
 
   setCoverRenderer({
@@ -75,6 +79,6 @@ test("cover seam renders nothing until a renderer is registered", async () => {
       throw new Error("boom")
     },
   })
-  assert.deepEqual(await renderAndStoreCover({ ...input, episodeId: "ep-broken" }), { square: false, wide: false })
+  assert.deepEqual(await renderAndStoreCover({ ...input, episodeId: "ep-broken" }), { cover: false, thumb: false, og: false })
   setCoverRenderer(null)
 })

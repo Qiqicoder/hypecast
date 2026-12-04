@@ -244,7 +244,7 @@ test("admin x-post attaches an image, reports media on dry run, and fails closed
 
   // Stored episode cover is attached by episodeId.
   await saveDaily(dailyFixture("ep-cover", "2026-12-03"))
-  await uploadEpisodeCoverPng("ep-cover", PNG, "square")
+  await uploadEpisodeCoverPng("ep-cover", PNG, "cover")
   const tweets: unknown[] = []
   restore = mockFetch(async (url, init) => {
     if (String(url).endsWith("/2/media/upload")) return json({ data: { id: "9001" } })

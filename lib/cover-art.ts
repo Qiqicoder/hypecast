@@ -1,29 +1,41 @@
 import type { CoverMotif } from "@/lib/types"
 
-/** Category enum for cover geometry. Source: spec 05 §7.2 (docs/cover-art-style.md). */
+/** Ziying's motif library (palette-from-ziying.md section 3). Keep this list exactly as written there. */
 export const COVER_MOTIFS = [
-  "model",
-  "chip",
-  "open_source",
-  "agent",
-  "robot",
+  "launch",
+  "debate",
+  "agents",
   "compute",
+  "open",
   "policy",
-  "data",
+  "research",
+  "business",
 ] as const satisfies readonly CoverMotif[]
 
 const MOTIF_SET = new Set<string>(COVER_MOTIFS)
 
-/** More specific categories first so "open weights" is not just "model". */
+/** Previous enum (spec 05 section 7.2) -> Ziying's section 3 enum, for rows stored before v4. */
+export const LEGACY_COVER_MOTIFS: Record<string, CoverMotif> = {
+  model: "launch",
+  chip: "compute",
+  open_source: "open",
+  agent: "agents",
+  robot: "agents",
+  compute: "compute",
+  policy: "policy",
+  data: "research",
+}
+
+/** More specific categories first so "open weights" is not just "launch". */
 const MOTIF_KEYWORDS: Array<{ motif: CoverMotif; pattern: RegExp }> = [
-  { motif: "open_source", pattern: /\b(open[-\s]?source|open[-\s]?weights?|apache|huggingface|hugging face|mit license)\b/i },
-  { motif: "robot", pattern: /\b(robots?|humanoids?|embodied|android)\b/i },
-  { motif: "agent", pattern: /\b(agents?|tool[-\s]?use|orchestrat(?:e|ion)|autonomous)\b/i },
-  { motif: "chip", pattern: /\b(chips?|gpus?|tpus?|nvidia|semiconductors?|silicon)\b/i },
-  { motif: "compute", pattern: /\b(compute|clusters?|data[-\s]?cent(?:er|re)s?|inference|training runs?|orbital)\b/i },
-  { motif: "policy", pattern: /\b(polic(?:y|ies)|regulat(?:e|ion|ory)|legislation|copyright|export controls?)\b/i },
-  { motif: "data", pattern: /\b(datasets?|training data|corpus|scrap(?:e|ing)|crawls?)\b/i },
-  { motif: "model", pattern: /\b(models?|llms?|gpt|gemini|claude|weights?|foundation model|checkpoint)\b/i },
+  { motif: "open", pattern: /\b(open[-\s]?source|open[-\s]?weights?|apache|huggingface|hugging face|mit license)\b/i },
+  { motif: "agents", pattern: /\b(agents?|robots?|humanoids?|embodied|android|tool[-\s]?use|orchestrat(?:e|ion)|autonomous)\b/i },
+  { motif: "compute", pattern: /\b(chips?|gpus?|tpus?|nvidia|semiconductors?|silicon|compute|clusters?|data[-\s]?cent(?:er|re)s?|inference|training runs?|orbital)\b/i },
+  { motif: "policy", pattern: /\b(polic(?:y|ies)|regulat(?:e|ion|ory)|legislation|copyright|export controls?|safety|ban(?:s|ned)?)\b/i },
+  { motif: "business", pattern: /\b(funding|raises?|raised|valuation|ipo|acqui(?:re|res|red|sition)|invest(?:s|ment|ors?)|revenue|deal)\b/i },
+  { motif: "debate", pattern: /\b(debate|versus|vs\.?|critic(?:s|ism|ize[sd]?)?|backlash|controvers(?:y|ial)|dispute|lawsuit|sues?|argu(?:e|es|ment))\b/i },
+  { motif: "research", pattern: /\b(research(?:ers)?|stud(?:y|ies)|paper|datasets?|training data|corpus|benchmark|scientists?)\b/i },
+  { motif: "launch", pattern: /\b(launch(?:es|ed)?|releas(?:e|es|ed)|introduc(?:e|es|ed)|debut|unveil(?:s|ed)?|models?|llms?|gpt|gemini|claude|weights?)\b/i },
 ]
 
 /** cover_hook limits: 2 to 5 words, at most 28 characters (spaces and punctuation count). */
@@ -90,28 +102,37 @@ export function inferCoverMotif(text: string): CoverMotif {
   for (const entry of MOTIF_KEYWORDS) {
     if (entry.pattern.test(text)) return entry.motif
   }
-  return "model"
+  return "launch"
+}
+
+/** Maps a stored motif (possibly from the old enum) to Ziying's enum. */
+export function canonicalCoverMotif(value: unknown): CoverMotif | null {
+  if (typeof value !== "string" || !value.trim()) return null
+  return normalizeCoverMotif(value, "")
 }
 
 export function normalizeCoverMotif(value: unknown, fallbackText: string): CoverMotif {
   if (typeof value === "string") {
     const key = value.trim().toLowerCase().replace(/[\s-]+/g, "_")
     const aliases: Record<string, CoverMotif> = {
-      models: "model",
-      chips: "chip",
-      open: "open_source",
-      opensource: "open_source",
-      openweights: "open_source",
-      open_weights: "open_source",
-      agents: "agent",
-      robots: "robot",
-      robotics: "robot",
+      ...LEGACY_COVER_MOTIFS,
+      models: "launch",
+      chips: "compute",
+      opensource: "open",
+      openweights: "open",
+      open_weights: "open",
+      robots: "agents",
+      robotics: "agents",
       regulation: "policy",
       law: "policy",
-      dataset: "data",
+      safety: "policy",
+      dataset: "research",
+      science: "research",
+      funding: "business",
+      controversy: "debate",
     }
     if (isCoverMotif(key)) return key
-    if (isCoverMotif(aliases[key])) return aliases[key]!
+    if (aliases[key]) return aliases[key]!
   }
   return inferCoverMotif(fallbackText)
 }
