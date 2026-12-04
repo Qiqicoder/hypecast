@@ -61,7 +61,7 @@ export async function advanceDaily(id: string, now = new Date()): Promise<DailyE
   try {
     if (episode.pendingStage === "script") {
       const composed = await generateDailyScript(episode.pendingStories.length ? episode.pendingStories : episode.stories, episode.date, {
-        lang: episode.lang,
+        lang: dailyLang(episode.lang),
       })
       episode.pendingTitle = composed.title
       episode.pendingSubtitle = composed.subtitle

@@ -26,8 +26,9 @@ export function selectStories(input: DailyStoryInput[], fallback: boolean): Dail
 
 export type DailyLang = "en" | "zh"
 
-export function dailyLang(value: unknown): DailyLang {
-  return value === "zh" ? "zh" : "en"
+/** Output is English only. A requested "zh" is ignored. */
+export function dailyLang(_value?: unknown): DailyLang {
+  return "en"
 }
 
 export function hostCast(): { pro: string; con: string } {
