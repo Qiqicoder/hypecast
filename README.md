@@ -84,8 +84,8 @@ Optional. Defaults are in `.env.example`.
 | `INTENT_CLASSIFIER_MODEL` | `grok-4-fast-non-reasoning` | xAI model for the one-call mention intent/lens classifier (spec 08). Without `XAI_API_KEY`, Gemini is used; if the call fails, the deterministic fallback applies (shortcut, else take_now / help, lens none). |
 | `DAILY_PERSONAL_ENABLED` | unset | `true` turns the next-morning personal episode back on. |
 | `RESEND_API_KEY` | unset | With `ALERT_EMAIL`, sends one cap email. Otherwise the alert is stored for `/admin`. |
-| `GEMINI_TTS_VOICE_FERN` | `Schedar` | Fern (`mira`). Even, gender-neutral. `GEMINI_TTS_VOICE_HOST` is still read as a fallback. |
-| `GEMINI_TTS_VOICE_SISYPHUS` | `Sadaltager` | Sisyphus (`ren`). Knowledgeable, gender-neutral. `GEMINI_TTS_VOICE_SKEPTIC` is still read as a fallback. |
+| `GEMINI_TTS_VOICE_FERN` | `Aoede` | Fern (`mira`). Ziying's Dec 4 pick. `GEMINI_TTS_VOICE_HOST` is still read as a fallback. |
+| `GEMINI_TTS_VOICE_SISYPHUS` | `Kore` | Sisyphus (`ren`). Ziying's Dec 4 pick. `GEMINI_TTS_VOICE_SKEPTIC` is still read as a fallback. |
 | `OPENAI_MODEL` | `gpt-4o-mini` | Chat model. |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | API origin. |
 | `OPENAI_TTS_MODEL` | `gpt-4o-mini-tts` | Speech model. |

@@ -243,8 +243,8 @@ One file: `config/podcast-format.json`. Env overrides win.
 
 | Host | Speaker id | Default voice | Env |
 | --- | --- | --- | --- |
-| Fern — story, why it matters, clarifying or counter questions | `mira` | Schedar | `DAILY_HOST_FERN`, `GEMINI_TTS_VOICE_FERN`, `DAILY_HOST_FERN_PERSONALITY` (PRO / HOST names still work as fallbacks) |
-| Sisyphus — technical, what's actually new, calm and measured | `ren` | Sadaltager | `DAILY_HOST_SISYPHUS`, `GEMINI_TTS_VOICE_SISYPHUS`, `DAILY_HOST_SISYPHUS_PERSONALITY` (CON / SKEPTIC names still work as fallbacks) |
+| Fern — story, why it matters, clarifying or counter questions | `mira` | Aoede | `DAILY_HOST_FERN`, `GEMINI_TTS_VOICE_FERN`, `DAILY_HOST_FERN_PERSONALITY` (PRO / HOST names still work as fallbacks) |
+| Sisyphus — technical, what's actually new, calm and measured | `ren` | Kore | `DAILY_HOST_SISYPHUS`, `GEMINI_TTS_VOICE_SISYPHUS`, `DAILY_HOST_SISYPHUS_PERSONALITY` (CON / SKEPTIC names still work as fallbacks) |
 
 Personalities in that file are copied into the daily and flash script prompts. Do not model the hosts as pro vs con. `pro_angle` / `con_angle` on a story are material only and are never assigned to a person. Catchphrases, at most once per host per episode: Sisyphus "Here's what's actually new." Fern "Here's why this matters." Do not use he or she in prompts or copy.
 
@@ -259,8 +259,7 @@ Scripts are English only. Word counts are English word counts.
 
 Gemini's prebuilt voices publish a style label, not a gender. The old pair was Kore (Firm) and Puck (Upbeat), which listeners hear as a female/male contrast. That mapping is dropped.
 
-- Fern uses **Schedar**. Google's label is "Even", which fits an unhurried, logical storyteller.
-- Sisyphus uses **Sadaltager**. Google's label is "Knowledgeable", which fits a calm, measured technical read.
+- Fern uses **Aoede**. Sisyphus uses **Kore**. These are Ziying's Dec 4 picks and match the daily pipeline.
 
 The styles are distinct. Neither label is a gender. Both are official prebuilt names on `gemini-3.1-flash-tts-preview`. Change them with `GEMINI_TTS_VOICE_FERN` and `GEMINI_TTS_VOICE_SISYPHUS` (HOST / SKEPTIC still work as fallbacks).
 

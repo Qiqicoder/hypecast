@@ -18,7 +18,13 @@ export const metadata: Metadata = {
     template: "%s · HypeCast",
   },
   description:
-    "Reply @HypeCastAI under any X thread and hear both sides. Sisyphus covers what's new, Fern tells the story, and every claim links to its source.",
+    "Reply @HypeCastAI under any X thread. Sisyphus explains what's actually new, Fern tells the story and asks the clarifying question, and every claim links to its source.",
+  openGraph: {
+    description: "Reply @HypeCastAI under any X thread. Sisyphus explains what's actually new, Fern tells the story and asks the clarifying question, and every claim links to its source.",
+  },
+  twitter: {
+    description: "Reply @HypeCastAI under any X thread. Sisyphus explains what's actually new, Fern tells the story and asks the clarifying question, and every claim links to its source.",
+  },
   authors: [{ name: "Ziying Qi" }],
 }
 

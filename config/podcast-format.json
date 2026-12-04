@@ -3,20 +3,20 @@
     "fern": {
       "id": "mira",
       "name": "Fern",
-      "voice": "Schedar",
+      "voice": "Aoede",
       "personality": "Fern tells the story and explains why it matters. Fern is unhurried and logically clear, the stronger storyteller, and asks a clarifying or counter question to keep the discussion fair. Fern does not pile on metaphors or empty punch lines."
     },
     "sisyphus": {
       "id": "ren",
       "name": "Sisyphus",
-      "voice": "Sadaltager",
+      "voice": "Kore",
       "personality": "Sisyphus explains the technology and what is actually new. Sisyphus is calm and measured, leads with mechanism and facts before a judgment, and does not show off jargon or treat uncertainty as settled."
     }
   },
   "voices": {
-    "fern": "Schedar",
-    "sisyphus": "Sadaltager",
-    "why": "Gemini's prebuilt voices publish a style label, not a gender. Kore (Firm) and Puck (Upbeat) read as a female/male pair, so they are no longer the defaults. Schedar (Even) fits Fern's unhurried storytelling. Sadaltager (Knowledgeable) fits Sisyphus's calm, measured technical read. The two styles are distinct, and neither label is a gender."
+    "fern": "Aoede",
+    "sisyphus": "Kore",
+    "why": "Ziying's pick (Dec 4, 12:42 AM PT), already used by the daily pipeline: Fern = Aoede, Sisyphus = Kore. Override with GEMINI_TTS_VOICE_FERN and GEMINI_TTS_VOICE_SISYPHUS."
   },
   "lengths": {
     "flash": {
@@ -41,7 +41,11 @@
     "flashMaxCalls": 1,
     "maxAttempts": 8,
     "maxChunkChars": 4500,
-    "retryDelaysMs": [5000, 15000, 30000]
+    "retryDelaysMs": [
+      5000,
+      15000,
+      30000
+    ]
   },
   "mix": {
     "introGain": 0.22,

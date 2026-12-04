@@ -7,7 +7,7 @@ import { coverFields, normalizeCoverHook, normalizeCoverMotif } from "../lib/cov
 import { contentLanguage } from "../lib/flash/limits"
 import { groupScriptForSpeech } from "../lib/tts/gemini"
 
-test("format defaults are neutral voices and the v2 length bands", () => {
+test("format defaults are Aoede/Kore voices and the v2 length bands", () => {
   delete process.env.GEMINI_TTS_VOICE_HOST
   delete process.env.GEMINI_TTS_VOICE_SKEPTIC
   delete process.env.GEMINI_TTS_VOICE_FERN
@@ -17,8 +17,8 @@ test("format defaults are neutral voices and the v2 length bands", () => {
   assert.equal(format.hosts.fern.id, "mira")
   assert.equal(format.hosts.sisyphus.name, "Sisyphus")
   assert.equal(format.hosts.sisyphus.id, "ren")
-  assert.equal(format.hosts.fern.voice, "Schedar")
-  assert.equal(format.hosts.sisyphus.voice, "Sadaltager")
+  assert.equal(format.hosts.fern.voice, "Aoede")
+  assert.equal(format.hosts.sisyphus.voice, "Kore")
   assert.match(format.hosts.fern.personality, /storyteller/)
   assert.match(format.hosts.sisyphus.personality, /calm/)
   assert.equal(format.lengths.flash.minWords, 180)

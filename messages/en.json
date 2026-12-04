@@ -15,5 +15,9 @@
   "user.mix_now_disabled": "Save at least one story first.",
   "user.mix_now_limit": "You've used today's 3 takes. Your stack stays; mix after midnight PT.",
   "user.remove": "Remove",
-  "user.remove_hint": "Reply @HypeCastAI drop under that saved post to remove it."
+  "user.remove_hint": "Reply @HypeCastAI drop under that saved post to remove it.",
+  "home.hosts.sisyphus": "Sisyphus is dry and analytical. Looks for the evidence, the limits, and the gap between the pitch and reality.",
+  "home.hosts.fern": "Fern is curious and warm. Asks what it's actually for, and makes the hard parts easy to picture.",
+  "about.sisyphus": "Sisyphus is dry, skeptical, and analytical: evidence, technical limits, incentives, real costs. Catchphrase: \"Here's what's actually new.\"",
+  "about.fern": "Fern, named after the fern plant, is curious, warm, and perceptive: real uses, how it feels to use, what it makes possible. Catchphrase: \"Here's why this matters.\""
 }
