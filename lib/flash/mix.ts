@@ -588,8 +588,12 @@ function parseMixResponse(raw: string, stories: MixStory[], lens: Lens | null): 
   for (const entry of linesRaw) {
     const speakerRaw = String(entry.speaker ?? "").toLowerCase()
     const speaker: Speaker | null = ["mira", "fern"].includes(speakerRaw) ? "mira" : ["ren", "sisyphus"].includes(speakerRaw) ? "ren" : null
-    const text = typeof entry.text === "string" ? entry.text.trim() : ""
-    if (!speaker || !text || /^\[music/i.test(text)) continue
+    const rawText = typeof entry.text === "string" ? entry.text.trim() : ""
+    if (!speaker || !rawText || /^\[music/i.test(rawText)) continue
+    // Inline citations like "[S1, S1-X2]" would be read aloud: move them into sourceIds.
+    const inlineIds = extractInlineSourceIds(rawText)
+    const text = stripInlineSourceIds(rawText)
+    if (!text) continue
     const sourceUrl = typeof entry.sourceUrl === "string" && stories.some((s) => s.url === entry.sourceUrl) ? entry.sourceUrl : ""
     const story = stories.find((s) => s.url === sourceUrl)
     const sourceIds = Array.isArray(entry.sourceIds)
@@ -597,6 +601,7 @@ function parseMixResponse(raw: string, stories: MixStory[], lens: Lens | null): 
       : typeof entry.sourceIds === "string"
         ? entry.sourceIds.split(/[,\s]+/).map((v) => v.trim().replace(/^\[|\]$/g, "")).filter(Boolean)
         : []
+    for (const id of inlineIds) if (!sourceIds.includes(id)) sourceIds.push(id)
     lines.push({
       speaker,
       text,
@@ -654,4 +659,23 @@ export function resolveLineSources<T extends Script>(script: T, research: JobRes
     }
   })
   return { ...script, lines }
+}
+
+const INLINE_SOURCE_RE = /\s*[\[(]\s*(S\d+(?:-[A-Z]+\d*)?(?:\s*[,;]\s*S\d+(?:-[A-Z]+\d*)?)*)\s*[\])]/gi
+
+/** Source ids written inline in a spoken line, e.g. "[S1, S1-X2]". */
+export function extractInlineSourceIds(text: string): string[] {
+  const out: string[] = []
+  for (const match of text.matchAll(INLINE_SOURCE_RE)) {
+    for (const id of match[1]!.split(/[,;]/)) {
+      const clean = id.trim().toUpperCase()
+      if (clean && !out.includes(clean)) out.push(clean)
+    }
+  }
+  return out
+}
+
+/** The spoken line without inline source ids ("…in 2027 [S1]." → "…in 2027."). */
+export function stripInlineSourceIds(text: string): string {
+  return text.replace(INLINE_SOURCE_RE, "").replace(/\s+([.,;:!?])/g, "$1").replace(/\s{2,}/g, " ").trim()
 }

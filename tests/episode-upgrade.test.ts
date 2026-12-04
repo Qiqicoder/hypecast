@@ -114,3 +114,11 @@ test("research: full note_tweet text, quoted post, replies by likes, bounded X c
   assert.ok(keyEntities("Which $200 AI subscription is the best? Gemini 4 Neon").length > 0)
   assert.match(relatedQuery("Hyperliquid is transitioning to post-quantum cryptography") ?? "", /lang:en/)
 })
+
+test("inline source ids are not spoken", async () => {
+  const { extractInlineSourceIds, stripInlineSourceIds } = await import("../lib/flash/mix")
+  const t = "A full proposal is expected in Q1 2027 [S1, S1-X1]. It's wild [S1-R12]? Gemini 4 Neon (S3-X2) is cheaper."
+  assert.deepEqual(extractInlineSourceIds(t), ["S1", "S1-X1", "S1-R12", "S3-X2"])
+  assert.equal(stripInlineSourceIds(t), "A full proposal is expected in Q1 2027. It's wild? Gemini 4 Neon is cheaper.")
+  assert.equal(stripInlineSourceIds("Prices in [brackets] stay."), "Prices in [brackets] stay.")
+})

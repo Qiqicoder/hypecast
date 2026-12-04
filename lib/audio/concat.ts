@@ -41,6 +41,23 @@ async function ffmpegStaticPath(): Promise<string | null> {
   }
 }
 
+/** The traced binary may lose its exec bit; copy it to /tmp with 0755 when needed. */
+async function executableCopy(binary: string): Promise<string> {
+  const { access, copyFile, chmod } = await import("node:fs/promises")
+  const { constants } = await import("node:fs")
+  try {
+    await access(binary, constants.X_OK)
+    return binary
+  } catch {
+    const target = path.join(os.tmpdir(), "hypecast-ffmpeg")
+    if (!existsSync(target)) {
+      await copyFile(binary, target)
+      await chmod(target, 0o755)
+    }
+    return target
+  }
+}
+
 export async function resolveFfmpeg(): Promise<string | null> {
   if (ffmpegPath !== undefined) return ffmpegPath
   if (process.env.FFMPEG_PATH?.trim()) {
@@ -50,6 +67,13 @@ export async function resolveFfmpeg(): Promise<string | null> {
   const bundled = await ffmpegStaticPath()
   if (bundled && existsSync(bundled)) {
     ffmpegPath = bundled
+    return ffmpegPath
+  }
+  // On Vercel only the traced binary ships (outputFileTracingIncludes), not ffmpeg-static's
+  // index.js, so require("ffmpeg-static") fails there. Use the binary path directly.
+  const traced = path.join(process.cwd(), "node_modules", "ffmpeg-static", "ffmpeg")
+  if (existsSync(traced)) {
+    ffmpegPath = await executableCopy(traced)
     return ffmpegPath
   }
   try {
