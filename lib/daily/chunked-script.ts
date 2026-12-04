@@ -23,6 +23,8 @@ export interface OutlineChapter {
   label: string
   beats: string
   targetWords: number
+  /** Spoken words this chapter produced in the last rejected draft. */
+  lastWords?: number
 }
 
 export interface ScriptBuildState {
@@ -40,6 +42,8 @@ export interface ScriptBuildState {
   calls: number
   /** Assembled scripts rejected by validation (chapters rewritten). */
   rewrites?: number
+  /** Why the last assembled draft was rejected for length. */
+  lastLength?: "under" | "over"
 }
 
 type ScriptWithBuild = DailyScript["script"] & { build?: ScriptBuildState }
@@ -57,6 +61,22 @@ export function stripBuild(script: DailyScript["script"]): DailyScript["script"]
   const { build, ...rest } = script as ScriptWithBuild
   void build
   return rest
+}
+
+function countWords(text: string): number {
+  return text.trim() ? text.trim().split(/\s+/).length : 0
+}
+
+function lengthInstruction(build: ScriptBuildState, chapter: OutlineChapter): string {
+  const target = chapter.targetWords
+  if (!build.lastLength) {
+    return `Write about ${target} spoken words for this chapter, and do not stop far short of it.`
+  }
+  const low = Math.round(target * 0.9)
+  const high = Math.round(target * 1.1)
+  const previous = chapter.lastWords ? ` Last time this chapter was ${chapter.lastWords} words.` : ""
+  const why = build.lastLength === "under" ? "too short" : "too long"
+  return `Write between ${low} and ${high} spoken words for this chapter (target ${target}).${previous} The previous full draft was ${why}, so stay inside this range.`
 }
 
 function maxScriptRewrites(): number {
@@ -204,9 +224,7 @@ Sound like two people talking. No meta narration, no "today's lead is", no "ther
 Chapter "${chapter.id}" (${chapter.label}): ${chapter.beats}
 ${chapter.id === "open" ? `Both hosts say their own names in this chapter.` : ""}
 ${isLast ? `The last line of this chapter must be exactly: ${cta}` : "End with a natural handoff."}
-Write at least ${chapter.targetWords} spoken words for this chapter (do not stop early; add detail, examples, and back-and-forth).${
-    (build.rewrites ?? 0) > 0 ? ` The previous full draft was rejected for length, so this time make sure this chapter reaches ${chapter.targetWords} words.` : ""
-  } Every line has sourceUrl copied from the story URLs.
+${lengthInstruction(build, chapter)} Every line has sourceUrl copied from the story URLs.
 Return JSON only: {"lines": [{"speaker": "mira"|"ren", "text": string, "sourceUrl": string}]}`
   const user = [
     `Episode title: ${build.title}`,
@@ -324,12 +342,23 @@ export async function advanceScriptBuild(
       return { done: false, build: { ...build, rewrites }, error: `${problem} Gave up after ${rewrites - 1} rewrites.`, gaveUp: true }
     }
     // Keep the outline, scale the chapter word targets toward the band, and rewrite on later ticks.
+    // Aim every chapter at what it actually wrote, scaled so the whole draft lands mid-band.
     const band = podcastFormat().lengths.daily
     const words = buildWordCount(build, lang)
     const middle = (band.targetMin + band.targetMax) / 2
     const factor = words > 0 ? Math.min(2, Math.max(0.5, middle / words)) : 1
-    const chapters = build.chapters.map((chapter) => ({ ...chapter, targetWords: Math.round(chapter.targetWords * factor) }))
-    const reset: ScriptBuildState = { ...build, chapters, next: 0, lines: [], lineChapters: [], rewrites }
+    const actual = new Map<string, number>()
+    build.lineChapters.forEach((mark, index) => {
+      const line = build.lines[index]
+      if (line) actual.set(mark, (actual.get(mark) ?? 0) + countWords(line.text))
+    })
+    const chapters = build.chapters.map((chapter) => {
+      const wrote = actual.get(chapter.id)
+      const base = wrote && wrote > 0 ? wrote : chapter.targetWords
+      return { ...chapter, targetWords: Math.max(30, Math.round(base * factor)), lastWords: wrote }
+    })
+    const lastLength: "under" | "over" = words < band.minWords ? "under" : "over"
+    const reset: ScriptBuildState = { ...build, chapters, next: 0, lines: [], lineChapters: [], rewrites, lastLength }
     return { done: false, build: reset, error: problem }
   }
   return { done: true, build, script }
