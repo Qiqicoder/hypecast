@@ -4,6 +4,7 @@ import React, { useRef } from "react"
 import { CopyLink } from "@/components/copy-link"
 import type { DailyChapter } from "@/lib/daily/types"
 import type { Script } from "@/lib/types"
+import { hostColor, hostName } from "@/components/hosts"
 
 export function DailyPlayer({
   title,
@@ -72,8 +73,8 @@ export function DailyPlayer({
               <ol className="mt-4 space-y-4">
                 {lines.map((line, lineIndex) => (
                   <li key={`${chapter.id}-${lineIndex}`} className="flex min-w-0 gap-3">
-                    <span className={`w-20 shrink-0 text-xs font-medium ${line.speaker === "mira" ? "text-host" : "text-skeptic"}`}>
-                      {line.speaker === "mira" ? "Hype" : "Hold on"}
+                    <span className={`w-20 shrink-0 text-xs font-medium ${hostColor(line.speaker)}`}>
+                      {hostName(line.speaker)}
                     </span>
                     <p className="min-w-0 text-sm leading-relaxed break-words">{line.text}</p>
                   </li>

@@ -2,14 +2,12 @@
 
 import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { EpisodePanel, MissingLanguage } from "@/components/episode-panel"
-import { useContentLanguage } from "@/components/content-language"
-import { LanguageToggle } from "@/components/language-toggle"
+import { EpisodePanel } from "@/components/episode-panel"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { studioSample } from "@/lib/stories/samples"
-import { isTerminal, type Job, type Language } from "@/lib/types"
+import { isTerminal, type Job } from "@/lib/types"
 
 interface PublicConfig {
   mock: boolean
@@ -20,12 +18,11 @@ interface PublicConfig {
 
 export function Studio() {
   const params = useSearchParams()
-  const { language, setLanguage } = useContentLanguage()
   const [title, setTitle] = useState("")
   const [text, setText] = useState("")
   const [url, setUrl] = useState("")
   const [storyId, setStoryId] = useState<string | undefined>()
-  const [episodes, setEpisodes] = useState<Partial<Record<Language, Job>>>({})
+  const [active, setActive] = useState<Job | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [config, setConfig] = useState<PublicConfig | null>(null)
@@ -37,14 +34,12 @@ export function Studio() {
     const nextTitle = params.get("title")
     const nextText = params.get("text")
     const nextUrl = params.get("url")
-    const nextLang = params.get("lang")
     const nextStory = params.get("storyId")
     if (nextTitle) setTitle(nextTitle)
     if (nextText) setText(nextText)
     if (nextUrl) setUrl(nextUrl)
     if (nextStory) setStoryId(nextStory)
-    if (nextLang === "zh" || nextLang === "en") setLanguage(nextLang)
-  }, [params, setLanguage])
+  }, [params])
 
   useEffect(() => {
     let cancelled = false
@@ -59,26 +54,19 @@ export function Studio() {
     }
   }, [])
 
-  const pendingKey = Object.values(episodes)
-    .filter((job): job is Job => Boolean(job) && !isTerminal(job.status))
-    .map((job) => job.id)
-    .join(",")
+  const pendingId = active && !isTerminal(active.status) ? active.id : null
 
   useEffect(() => {
-    if (!pendingKey) return
+    if (!pendingId) return
     let stop = false
     const handle = { id: 0 }
     const tick = async () => {
-      const ids = pendingKey.split(",")
-      await Promise.all(
-        ids.map(async (id) => {
-          const response = await fetch(`/api/jobs/${id}`)
-          if (!response.ok) return
-          const next = (await response.json()) as Job
-          if (stop) return
-          setEpisodes((current) => ({ ...current, [next.language]: next }))
-        }),
-      )
+      const response = await fetch(`/api/jobs/${pendingId}`)
+      if (response.ok) {
+        const next = (await response.json()) as Job
+        if (stop) return
+        setActive(next)
+      }
       if (!stop) handle.id = window.setTimeout(() => void tick(), 1000)
     }
     handle.id = window.setTimeout(() => void tick(), 250)
@@ -86,14 +74,12 @@ export function Studio() {
       stop = true
       window.clearTimeout(handle.id)
     }
-  }, [pendingKey])
+  }, [pendingId])
 
-  const active = episodes[language] ?? null
-  const other = episodes[language === "en" ? "zh" : "en"]
   const busy = submitting || (active ? !isTerminal(active.status) : false)
   const canSubmit = (text.trim().length >= 40 || url.trim().length > 0) && !busy
 
-  async function start(target = language) {
+  async function start() {
     setFormError(null)
     setSubmitting(true)
     try {
@@ -104,13 +90,12 @@ export function Studio() {
           title: title.trim(),
           text: text.trim(),
           url: url.trim(),
-          language: target,
           storyId,
         }),
       })
       const payload = (await response.json()) as Job & { error?: string }
       if (!response.ok) throw new Error(payload.error || "Could not start the episode.")
-      setEpisodes((current) => ({ ...current, [target]: payload }))
+      setActive(payload)
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "Could not start the episode.")
     } finally {
@@ -135,7 +120,7 @@ export function Studio() {
             Turn today&apos;s AI story into a show you can play.
           </h1>
           <p className="mt-4 text-sm leading-relaxed text-muted-foreground md:text-base">
-            Paste a headline and the text, or a link. Mira hosts. Ren takes the other side. You get the transcript, then an MP3.
+            Paste a headline and the text, or a link. Sisyphus covers what&apos;s actually new. Fern tells the story and asks the clarifying question. You get the transcript, then an MP3.
           </p>
         </div>
 
@@ -150,17 +135,9 @@ export function Studio() {
           className="min-w-0 space-y-4 rounded-2xl bg-card p-5 ring-1 ring-foreground/10"
           onSubmit={(event) => {
             event.preventDefault()
-            void start(language)
+            void start()
           }}
         >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-medium">Episode language</p>
-              <p className="text-xs text-muted-foreground">This toggle changes the generated script and the desk briefs.</p>
-            </div>
-            <LanguageToggle value={language} onChange={setLanguage} label="Episode language" />
-          </div>
-
           <label className="block space-y-1.5">
             <span className="text-sm">Title</span>
             <Input
@@ -209,7 +186,7 @@ export function Studio() {
             </Button>
           </div>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            About four to six minutes when a model writes it. Hosts are Mira and Ren. The audio is labeled as an AI-generated voice.
+            About four to six minutes when a model writes it. Hosts are Sisyphus and Fern. English only. Voices and scripts are AI-generated.
             {config && !config.mock ? ` Script model ${config.scriptModel}. Voice model ${config.ttsModel}.` : ""}
           </p>
         </form>
@@ -217,9 +194,7 @@ export function Studio() {
 
       <div className="min-w-0 lg:sticky lg:top-20">
         {active ? (
-          <EpisodePanel job={active} onGenerateHere={() => void start(language)} />
-        ) : other ? (
-          <MissingLanguage language={language} busy={submitting} onGenerate={() => void start(language)} />
+          <EpisodePanel job={active} onGenerateHere={() => void start()} />
         ) : (
           <EpisodePanel job={null} />
         )}

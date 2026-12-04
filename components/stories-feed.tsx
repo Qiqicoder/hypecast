@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { useContentLanguage } from "@/components/content-language"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import type { StoryCard, StoryFeed, StorySourceId } from "@/lib/types"
@@ -16,7 +15,6 @@ const sourceLabel: Record<StorySourceId, string> = {
 
 export function StoriesFeed({ initial }: { initial: StoryFeed }) {
   const router = useRouter()
-  const { language } = useContentLanguage()
   const [feed, setFeed] = useState(initial)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -46,7 +44,6 @@ export function StoriesFeed({ initial }: { initial: StoryFeed }) {
           </h1>
           <p className="mt-4 text-sm leading-relaxed text-muted-foreground md:text-base">
             Five to eight cards. A short brief, the case for, the case against, and a button that sends the story to the studio.
-            Briefs follow the EN / 中文 toggle.
           </p>
         </div>
         <Button type="button" variant="outline" className="h-10" onClick={() => void refresh()} disabled={loading}>
@@ -87,12 +84,12 @@ export function StoriesFeed({ initial }: { initial: StoryFeed }) {
                 {story.briefSource === "template" && <Badge variant="secondary">Desk draft</Badge>}
               </div>
               <h2 className="mt-4 font-heading text-2xl leading-snug break-words">{story.title}</h2>
-              <p className="mt-3 text-sm leading-relaxed break-words text-muted-foreground">{story.brief[language]}</p>
+              <p className="mt-3 text-sm leading-relaxed break-words text-muted-foreground">{story.brief.en}</p>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 <div className="rounded-xl bg-host/10 p-3">
                   <p className="text-xs font-medium tracking-wide text-host uppercase">For</p>
                   <ul className="mt-2 space-y-2 text-sm leading-relaxed">
-                    {story.pros[language].map((item) => (
+                    {story.pros.en.map((item) => (
                       <li key={item}>{item}</li>
                     ))}
                   </ul>
@@ -100,14 +97,14 @@ export function StoriesFeed({ initial }: { initial: StoryFeed }) {
                 <div className="rounded-xl bg-skeptic/10 p-3">
                   <p className="text-xs font-medium tracking-wide text-skeptic uppercase">Against</p>
                   <ul className="mt-2 space-y-2 text-sm leading-relaxed">
-                    {story.cons[language].map((item) => (
+                    {story.cons.en.map((item) => (
                       <li key={item}>{item}</li>
                     ))}
                   </ul>
                 </div>
               </div>
               <div className="mt-5 flex flex-wrap items-center gap-2">
-                <Button type="button" className="h-9" onClick={() => router.push(studioHref(story, language))}>
+                <Button type="button" className="h-9" onClick={() => router.push(studioHref(story))}>
                   Make it a podcast
                 </Button>
                 <a
@@ -141,12 +138,11 @@ export function StoriesFeed({ initial }: { initial: StoryFeed }) {
   )
 }
 
-function studioHref(story: StoryCard, language: "en" | "zh"): string {
+function studioHref(story: StoryCard): string {
   const params = new URLSearchParams({
     title: story.title,
     text: story.text.slice(0, 4000),
     url: story.url,
-    lang: language,
     storyId: story.id,
   })
   return `/?${params.toString()}`

@@ -2,7 +2,6 @@ import type { Metadata } from "next"
 import { Geist, Geist_Mono, Newsreader } from "next/font/google"
 import { SiteFooter } from "@/components/site-footer"
 import { SiteHeader } from "@/components/site-header"
-import { ContentLanguageProvider } from "@/components/content-language"
 import "./globals.css"
 
 const sans = Geist({
@@ -28,7 +27,7 @@ export const metadata: Metadata = {
     template: "%s · HypeCast",
   },
   description:
-    "Turn one AI news story into a short two-host podcast. Mira hosts, Ren pushes back, in English or Chinese.",
+    "Reply @HypeCastAI under any X thread and hear both sides. Sisyphus covers what's new, Fern tells the story, and every claim links to its source.",
   authors: [{ name: "Ziying Qi" }],
 }
 
@@ -36,18 +35,16 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en" className={`dark ${sans.variable} ${mono.variable} ${display.variable}`}>
       <body className="antialiased">
-        <ContentLanguageProvider>
-          <div className="flex min-h-screen flex-col">
-            <SiteHeader />
-            {process.env.HYPECAST_PAUSED === "true" && (
-              <p className="bg-primary/15 px-4 py-2 text-center text-sm">
-                HypeCast is paused. Queued takes stay put, and new mentions wait.
-              </p>
-            )}
-            <div className="flex-1">{children}</div>
-            <SiteFooter />
-          </div>
-        </ContentLanguageProvider>
+        <div className="flex min-h-screen flex-col">
+          <SiteHeader />
+          {process.env.HYPECAST_PAUSED === "true" && (
+            <p className="bg-primary/15 px-4 py-2 text-center text-sm">
+              HypeCast is paused. Queued takes stay put, and new mentions wait.
+            </p>
+          )}
+          <div className="flex-1">{children}</div>
+          <SiteFooter />
+        </div>
       </body>
     </html>
   )

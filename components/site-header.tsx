@@ -2,8 +2,6 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { LanguageToggle } from "@/components/language-toggle"
-import { useContentLanguage } from "@/components/content-language"
 import { cn } from "cn"
 
 const links = [
@@ -13,7 +11,6 @@ const links = [
 
 export function SiteHeader() {
   const pathname = usePathname()
-  const { language, setLanguage } = useContentLanguage()
 
   return (
     <header className="sticky top-0 z-30 border-b border-border/80 bg-background/75 backdrop-blur-md">
@@ -46,7 +43,6 @@ export function SiteHeader() {
             )
           })}
         </nav>
-        <LanguageToggle value={language} onChange={setLanguage} />
       </div>
     </header>
   )
