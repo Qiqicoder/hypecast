@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#faf9f5"><title>HypeCast — A little more perspective.</title>
+  <meta name="description" content="An interactive visual prototype for HypeCast. Six pages, one curious conversation.">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,wght@0,500;0,600;0,700;1,500;1,600&family=DM+Sans:wght@400;450;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="prototype"><span><span class="prototype-dot"></span> INTERACTIVE PREVIEW · DEMO CONTENT</span><button id="motion-toggle" type="button" aria-pressed="true">Motion on</button></div>
+  <header class="site-header"><a href="#/" class="wordmark" aria-label="HypeCast home">HypeCast<span class="brand-spark" aria-hidden="true">✳</span></a><nav aria-label="Main navigation"><a href="#/" data-nav="daily">Daily</a><a class="make-link" href="#/create" data-nav="create">Make a take <span aria-hidden="true">+</span></a></nav></header>
+  <main id="app" tabindex="-1"></main>
+  <footer class="site-footer compact-footer"><a href="https://x.com/ziying_qi" target="_blank" rel="noreferrer">Created by Ziying Qi</a><span>AI-generated voices & scripts</span><a href="https://x.com/HypeCastAI" target="_blank" rel="noreferrer">@HypeCastAI</a></footer>
+  <div id="mini-player" hidden><a class="mini-title" href="#/"><small>PREVIEW · NO AUDIO</small><span class="mini-name"></span></a><span class="mini-time"></span><button data-action="mini-play" class="mini-control" aria-label="Play preview"></button><button data-action="close-player" class="mini-close" aria-label="Close mini player">×</button></div><div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="info-dialog"><button class="dialog-close" aria-label="Close dialog">×</button><div id="dialog-content"></div></dialog>
+  <script src="app.js"></script>
+</body>
+</html>
