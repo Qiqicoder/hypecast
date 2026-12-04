@@ -3,7 +3,7 @@
 import React from "react"
 import { AnimatePresence, LayoutGroup, animate, motion, useMotionValue, useReducedMotion, useSpring } from "motion/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { announcePlay } from "@/components/hc/audio-dock"
+import { usePlayer, type Track } from "@/components/hc/audio-dock"
 import { CoverArt } from "@/components/hc/cover-art"
 import { formatTime, type EpisodeData, type EpisodeLine } from "@/components/hc/episode-data"
 import { PlayButton, SkipButton } from "@/components/hc/play-button"
@@ -25,108 +25,108 @@ export function EpisodeView({
   thread?: { author: string; text: string; url: string } | null
   footer?: React.ReactNode
 }) {
-  const audio = useRef<HTMLAudioElement | null>(null)
-  const [playing, setPlaying] = useState(false)
-  const [time, setTime] = useState(0)
-  const [duration, setDuration] = useState(episode.duration)
-  const [speed, setSpeed] = useState(1)
-  const [error, setError] = useState(false)
+  const player = usePlayer()
+  const current = Boolean(player && player.track?.id === episode.id)
+  const [previewTime, setPreviewTime] = useState(0)
+  const [metaDuration, setMetaDuration] = useState(0)
   const playerRef = useRef<HTMLDivElement | null>(null)
-  const [playerVisible, setPlayerVisible] = useState(true)
 
+  const time = current && player ? player.time : previewTime
+  const duration = (current && player?.duration) || metaDuration || episode.duration
+  const playing = Boolean(current && player?.playing)
+  const speed = player?.speed ?? 1
+  const error = Boolean(current && player?.error)
+
+  // Read the real length up front (takes can report a stale duration).
   useEffect(() => {
-    if (!playing) return
-    let frame = 0
-    const tick = () => {
-      if (audio.current) setTime(audio.current.currentTime)
-      frame = requestAnimationFrame(tick)
+    if (!episode.audioUrl || episode.transcriptOnly) return
+    const probe = new Audio()
+    probe.preload = "metadata"
+    const onMeta = () => Number.isFinite(probe.duration) && probe.duration > 0 && setMetaDuration(probe.duration)
+    probe.addEventListener("loadedmetadata", onMeta)
+    probe.src = episode.audioUrl
+    return () => {
+      probe.removeEventListener("loadedmetadata", onMeta)
+      probe.src = ""
     }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [playing])
+  }, [episode.audioUrl, episode.transcriptOnly])
 
-  useEffect(() => {
-    const onOther = (event: Event) => {
-      if ((event as CustomEvent<string>).detail !== episode.id) audio.current?.pause()
-    }
-    window.addEventListener("hc:play", onOther)
-    return () => window.removeEventListener("hc:play", onOther)
-  }, [episode.id])
-
-  useEffect(() => {
-    try {
-      const saved = Number(window.localStorage.getItem("hc-speed"))
-      if (SPEEDS.includes(saved)) setSpeed(saved)
-    } catch {}
-  }, [])
-
-  useEffect(() => {
-    if (audio.current) audio.current.playbackRate = speed
-  }, [speed])
-
-  // Metadata can arrive before hydration attaches onLoadedMetadata; read it once on mount.
-  useEffect(() => {
-    const element = audio.current
-    if (!element) return
-    if (element.readyState >= 1 && Number.isFinite(element.duration) && element.duration > 0) setDuration(element.duration)
-    if (element.error) setError(true)
-  }, [])
-
-  useEffect(() => {
-    const node = playerRef.current
-    if (!node) return
-    const observer = new IntersectionObserver(([entry]) => setPlayerVisible(Boolean(entry?.isIntersecting)), { threshold: 0 })
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [])
-
-  const play = useCallback(() => {
-    const element = audio.current
-    if (!element) return
-    announcePlay(episode.id)
-    void element.play().catch(() => setError(true))
-  }, [episode.id])
+  const makeTrack = useCallback(
+    (): Track | null =>
+      episode.audioUrl
+        ? {
+            id: episode.id,
+            title: episode.title,
+            src: episode.audioUrl,
+            href: window.location.pathname,
+            chapters: episode.chapters.map((chapter) => ({ title: chapter.title, start: chapter.start })),
+          }
+        : null,
+    [episode],
+  )
 
   const toggle = useCallback(() => {
-    const element = audio.current
-    if (!element) return
-    if (element.paused) play()
-    else element.pause()
-  }, [play])
+    const track = makeTrack()
+    if (!player || !track) return
+    if (current) player.toggle()
+    else player.load(track, { autoplay: true, at: previewTime || undefined })
+  }, [player, current, makeTrack, previewTime])
 
   const seek = useCallback(
     (seconds: number, andPlay = false) => {
-      const element = audio.current
-      const limit = duration || element?.duration || 0
-      const next = Math.max(0, Math.min(limit || seconds, seconds))
-      setTime(next)
-      if (element) {
-        element.currentTime = next
-        if (andPlay && element.paused) play()
-      }
+      const track = makeTrack()
+      if (!player || !track) return
+      const value = Math.max(0, Math.min(duration || seconds, seconds))
+      if (current) {
+        player.seek(value)
+        if (andPlay && !player.playing) player.toggle()
+      } else if (andPlay) player.load(track, { autoplay: true, at: value })
+      else setPreviewTime(value)
     },
-    [duration, play],
+    [player, current, makeTrack, duration],
   )
+
+  // Playback started elsewhere (home, a list row): hand the player this page's chapters.
+  useEffect(() => {
+    if (!current || !player) return
+    const track = makeTrack()
+    if (track && !player.track?.chapters?.length && track.chapters?.length) player.load(track)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current])
+
+  // The mini player stays hidden while this page's own controls are on screen.
+  useEffect(() => {
+    const node = playerRef.current
+    if (!node || !player) return
+    const observer = new IntersectionObserver(([entry]) => player.setPinned(entry?.isIntersecting ? episode.id : null), { threshold: 0 })
+    observer.observe(node)
+    return () => {
+      observer.disconnect()
+      player.setPinned(null)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [episode.id, player?.setPinned])
 
   useEffect(() => {
     const t = Number(new URLSearchParams(window.location.search).get("t"))
-    if (t > 0) seek(t)
-  }, [seek])
+    if (t > 0) setPreviewTime(t)
+  }, [])
 
   useEffect(() => {
     if (!episode.audioUrl) return
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement
       if (target.closest("input, textarea, [contenteditable=true]")) return
-      if (event.key === " " && !target.closest("button, a, [role=slider]")) {
+      if (event.key === "j" || event.key === "J") seek(time - 15)
+      else if (event.key === "l" || event.key === "L") seek(time + 30)
+      else if (event.key === " " && !current && !target.closest("button, a, [role=slider]")) {
         event.preventDefault()
         toggle()
-      } else if (event.key === "j" || event.key === "J") seek(time - 15)
-      else if (event.key === "l" || event.key === "L") seek(time + 30)
+      }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [episode.audioUrl, seek, time, toggle])
+  }, [episode.audioUrl, seek, time, toggle, current])
 
   // Estimated timing is stretched to the real audio length once metadata arrives.
   const view = useMemo<EpisodeData>(() => {
@@ -159,10 +159,7 @@ export function EpisodeView({
 
   const cycleSpeed = () => {
     const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!
-    setSpeed(next)
-    try {
-      window.localStorage.setItem("hc-speed", String(next))
-    } catch {}
+    player?.setSpeed(next)
   }
 
   const hasAudio = Boolean(episode.audioUrl) && !episode.transcriptOnly && !error
@@ -170,23 +167,6 @@ export function EpisodeView({
 
   return (
     <main className="mx-auto w-full max-w-[1180px] px-5 pt-6 pb-24 md:px-10 md:pt-12">
-      {episode.audioUrl ? (
-        <audio
-          ref={audio}
-          src={episode.audioUrl}
-          preload="metadata"
-          onLoadedMetadata={(event) => {
-            const d = event.currentTarget.duration
-            if (Number.isFinite(d) && d > 0) setDuration(d)
-            event.currentTarget.playbackRate = speed
-          }}
-          onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          onEnded={() => setPlaying(false)}
-          onError={() => setError(true)}
-        />
-      ) : null}
 
       <section className="grid items-center gap-8 md:grid-cols-[minmax(280px,0.95fr)_minmax(0,1.05fr)] md:gap-16">
         <TiltCover className="mx-auto w-[78%] max-w-[460px] md:w-full">
@@ -205,7 +185,7 @@ export function EpisodeView({
           <p className="mt-3 text-[14px] font-medium text-cobalt">{episode.eyebrow}</p>
           {episode.dek ? <p className="mx-auto mt-4 hidden max-w-[46ch] text-[16px] leading-relaxed text-ink/70 md:mx-0 md:block">{episode.dek}</p> : null}
 
-          <div ref={playerRef} className="mt-6 md:mt-8">
+          <div ref={playerRef} className="mt-6 md:mt-8" data-audio-src={episode.audioUrl ?? undefined}>
             {hasAudio ? (
               <>
                 <Waveform seed={episode.id} time={time} duration={total} chapters={view.chapters} onSeek={(s) => seek(s)} playing={playing} />
@@ -218,7 +198,7 @@ export function EpisodeView({
                     type="button"
                     onClick={cycleSpeed}
                     whileTap={{ scale: 0.9 }}
-                    aria-label={`Playback speed ${speed}×`}
+                    aria-label={`Speed ${speed}×`}
                     className="relative h-10 w-14 overflow-hidden rounded-full text-[13px] font-semibold text-ink/80 transition-colors hover:bg-ink/5"
                   >
                     <AnimatePresence mode="popLayout" initial={false}>
@@ -292,27 +272,6 @@ export function EpisodeView({
 
       {footer}
 
-      <AnimatePresence>
-        {hasAudio && !playerVisible && (playing || time > 0) ? (
-          <motion.div
-            initial={{ y: 80, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 80, opacity: 0 }}
-            transition={{ type: "spring", stiffness: 380, damping: 32 }}
-            className="fixed inset-x-0 bottom-4 z-30 mx-auto flex w-[min(640px,calc(100%-24px))] items-center gap-4 overflow-hidden rounded-2xl bg-ink px-4 py-3 text-paper shadow-[0_18px_50px_-12px_rgba(34,34,31,0.45)]"
-          >
-            <PlayButton playing={playing} onClick={toggle} label={episode.title} size="sm" tone="primary" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[10px] tracking-[0.12em] text-paper/55 uppercase">{view.chapters[activeChapter]?.title ?? "Now playing"}</span>
-              <span className="block truncate font-serif text-[17px] leading-tight">{episode.title}</span>
-            </span>
-            <span className="font-mono text-[11px] tabular-nums text-paper/70">
-              {formatTime(time)} / {formatTime(total)}
-            </span>
-            <motion.span className="absolute inset-x-0 bottom-0 h-[3px] origin-left bg-[linear-gradient(90deg,#668cf5,#f58646)]" style={{ scaleX: total ? time / total : 0 }} />
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
     </main>
   )
 }
