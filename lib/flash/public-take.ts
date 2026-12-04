@@ -44,11 +44,11 @@ export interface PublicTake {
 }
 
 const STEPS: Record<string, { step: number; eta: string }> = {
-  queued: { step: 1, eta: "Usually ready in about 2 minutes." },
-  reading: { step: 2, eta: "About 2 minutes left." },
-  writing: { step: 3, eta: "About a minute left." },
-  voicing: { step: 4, eta: "Less than a minute." },
-  almost_ready: { step: 5, eta: "A few seconds." },
+  queued: { step: 1, eta: "" },
+  reading: { step: 2, eta: "" },
+  writing: { step: 3, eta: "" },
+  voicing: { step: 4, eta: "" },
+  almost_ready: { step: 5, eta: "" },
 }
 
 const SKIPPED: FailReason[] = ["protected", "deleted", "non_english"]

@@ -183,12 +183,12 @@ function ArchiveRow({ episode, index }: { episode: HomeEpisode; index: number })
 }
 
 function HowItWorks() {
-  // 07 §3.2 home.how.* (04 #how, 2026-12-04 10:57 AM PT): "just say it" wording; hosts keep their names on the site.
+  // 07 §3.2 home.how.* (Dec 4 public-copy canon): first-person bot voice, no banned terms.
   const steps = [
-    "Reply to or quote any post with @HypeCastAI for a quick take.",
-    "Tell us in your own words to save a post for later, or to mix what you've saved into one episode (that uses one take). You can also just say save, later, or mix. Up to 5 saved posts, free.",
-    "Add a few words to aim it, like 'for designers' or 'for markets'. We'll label the lens; we won't quote you back.",
-    "Listen to Sisyphus and Fern — what's new, why it matters, with sources.",
+    "Tag me under a post you don't have time to read. I'll turn it into a short podcast with links to the sources.",
+    "Tell me in your own words to save a post for later, or to mix what you've saved into one episode (that uses one take). Up to 5 saved posts, free.",
+    "Add a few words to aim it, like 'for designers' or 'for markets'. I'll label the lens; I won't quote you back.",
+    "Just tag me. Free, no sign-up.",
   ]
   return (
     <section id="how" aria-labelledby="how-title" className="mt-20 scroll-mt-20 border-t border-line pt-10">
@@ -210,16 +210,16 @@ function HowItWorks() {
 function QuietCta() {
   return (
     <div className="mt-20 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-line pt-8 text-[14px]">
-      <p className="font-serif text-[26px] tracking-[-0.03em]">A thread on your mind?</p>
+      <p className="font-serif text-[26px] tracking-[-0.03em]">Less scrolling. More listening.</p>
       <Link href="/make" className="group inline-flex items-center gap-1 border-b border-ink pb-0.5">
         Make a take <span className="transition-transform duration-200 group-hover:translate-x-1">→</span>
       </Link>
       <span className="text-[12px] text-muted-foreground">
-        or reply{" "}
+        or just tag me,{" "}
         <a href="https://x.com/HypeCastAI" className="text-ink underline decoration-line underline-offset-4">
           @HypeCastAI
-        </a>{" "}
-        on X.
+        </a>
+        .
       </span>
     </div>
   )

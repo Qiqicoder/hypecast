@@ -1,8 +1,14 @@
 import { Composer, type StoryHint } from "@/components/hc/composer"
 import { getLatestReadyDaily } from "@/lib/daily/store"
+import { SITE_DESCRIPTION, SITE_TITLE } from "@/lib/site-copy"
 
 export const dynamic = "force-dynamic"
-export const metadata = { title: "Make a take" }
+export const metadata = {
+  title: "Make a take",
+  description: SITE_DESCRIPTION,
+  openGraph: { title: SITE_TITLE, description: SITE_DESCRIPTION },
+  twitter: { card: "summary_large_image" as const, title: SITE_TITLE, description: SITE_DESCRIPTION },
+}
 
 const X_POST = /^https:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/[A-Za-z0-9_]{1,15}\/status\/\d+/
 

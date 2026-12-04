@@ -13,13 +13,13 @@ import type { PublicTake } from "@/lib/flash/public-take"
 const READY = new Set(["ready", "replied"])
 const FAILED = new Set(["failed", "skipped"])
 
-// Copy from specs/07-content-design.md §3.5.
+// Copy from specs/07-content-design.md §3.5 and the Dec 4 public-copy canon.
 const COPY: Record<string, [string, string]> = {
-  queued: ["In the queue.", "Sisyphus and Fern will start on this thread in a moment."],
-  reading: ["Reading the thread.", "Pulling the original post and the top replies."],
-  writing: ["Writing the debate.", "Sisyphus is unpacking what's new. Fern is shaping the story."],
-  voicing: ["Recording the voices.", "Two cats, two microphones."],
-  almost_ready: ["Almost ready.", "Putting your take together."],
+  queued: ["Your episode is cooking.", "I'll start on this thread in a moment."],
+  reading: ["Your episode is cooking.", "Reading the original post and the top replies."],
+  writing: ["Your episode is cooking.", "Working through what's new, and why it matters."],
+  voicing: ["Your episode is cooking.", "Recording the voices."],
+  almost_ready: ["Your episode is cooking.", "Putting your take together."],
 }
 
 const REASONS: Record<string, string> = {
@@ -165,8 +165,8 @@ export function TakeWaiting({ data, waited }: { data: PublicTake; waited: number
                   @{data.handle}&apos;s {data.kind === "mix" ? "mix" : "take"} ·{" "}
                 </span>
               ) : null}
-              {data.eta_label ?? "Usually ready in about 2 minutes."}{" "}
-              {data.origin === "web" ? "This page updates by itself, so you can keep it open or bookmark it." : "We'll reply on X when it's ready."}
+              {COPY[status]![1]}{" "}
+              {data.origin === "web" ? "This page updates by itself, so you can keep it open or bookmark it." : "I'll reply on X when it's ready."}
             </p>
             {data.lens ? (
               <p className="mt-3">

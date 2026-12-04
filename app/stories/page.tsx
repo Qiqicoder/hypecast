@@ -4,7 +4,7 @@ import { getStoryFeed } from "@/lib/stories/feed"
 
 export const metadata: Metadata = {
   title: "Today's desk",
-  description: "AI stories with a short brief, the case for, and the case against.",
+  description: "AI stories with a short brief, and links to the sources.",
 }
 
 export const dynamic = "force-dynamic"

@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { SITE_DESCRIPTION, SITE_TITLE } from "@/lib/site-copy"
 import "@fontsource/bodoni-moda/500.css"
 import "@fontsource/bodoni-moda/500-italic.css"
 import "@fontsource/bodoni-moda/600.css"
@@ -14,16 +15,19 @@ import "./globals.css"
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "https://hypecast-zeta.vercel.app"),
   title: {
-    default: "HypeCast",
+    default: SITE_TITLE,
     template: "%s · HypeCast",
   },
-  description:
-    "Reply @HypeCastAI under any X thread. Sisyphus explains what's actually new, Fern tells the story and asks the clarifying question, and every claim links to its source.",
+  description: SITE_DESCRIPTION,
   openGraph: {
-    description: "Reply @HypeCastAI under any X thread. Sisyphus explains what's actually new, Fern tells the story and asks the clarifying question, and every claim links to its source.",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    type: "website",
   },
   twitter: {
-    description: "Reply @HypeCastAI under any X thread. Sisyphus explains what's actually new, Fern tells the story and asks the clarifying question, and every claim links to its source.",
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
   },
   authors: [{ name: "Ziying Qi" }],
 }

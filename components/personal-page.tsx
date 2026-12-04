@@ -38,7 +38,7 @@ export function PersonalPageView({
       <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
         {data.user.unsubscribedAt
           ? "Replies are stopped. This page stays up."
-          : "Sisyphus and Fern turn yesterday's threads into one episode. No signup. Voices and scripts are AI-generated."}
+          : "I'll turn yesterday's threads into one episode. No signup. Voices and scripts are AI-generated."}
       </p>
 
       {episode ? (

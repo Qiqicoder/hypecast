@@ -27,7 +27,7 @@ export function EpisodePanel({
           <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">Episode</p>
           <h2 className="mt-3 font-heading text-3xl leading-tight">The show lands here.</h2>
           <p className="mt-3 max-w-md text-sm leading-relaxed text-muted-foreground">
-            Script first, then a voice for each line, then one MP3. Sisyphus covers what&apos;s actually new. Fern tells the story and asks the clarifying question.
+            Script first, then a voice for each line, then one MP3. I&apos;ll turn your story into a short podcast with links to the sources.
           </p>
         </div>
         <Waveform active={false} />

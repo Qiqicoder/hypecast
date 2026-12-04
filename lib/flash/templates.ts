@@ -54,7 +54,7 @@ export function templateR1(handle: string, url: string, nth: number): string {
 }
 
 export function templateR1Text(handle: string, url: string): string {
-  return `@${handle} Ready. The take is up — text first, audio didn't land.\nThe take: ${url}\n${SIGNATURE}`
+  return `@${handle} Ready. The take is up - text first, audio didn't land.\nThe take: ${url}\n${SIGNATURE}`
 }
 
 export function templateT2(handle: string, url: string): string {

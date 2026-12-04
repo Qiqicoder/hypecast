@@ -5,6 +5,7 @@ import { storedCoverIds } from "@/lib/cover/stored-covers"
 import { EpisodeView } from "@/components/hc/episode-view"
 import { dailyOgTitle } from "@/lib/daily/script"
 import { getDailyByDate, getDailyBySlug, listDailyEpisodes } from "@/lib/daily/store"
+import { SITE_DESCRIPTION, SITE_TITLE } from "@/lib/site-copy"
 import { appUrl } from "@/lib/x/ack"
 
 export const dynamic = "force-dynamic"
@@ -12,14 +13,26 @@ export const dynamic = "force-dynamic"
 export async function generateMetadata({ params }: { params: Promise<{ date: string }> }): Promise<Metadata> {
   const { date } = await params
   const episode = await loadDaily(date)
-  if (!episode || episode.status !== "ready") return { title: "HypeCast Daily" }
+  if (!episode || episode.status !== "ready") {
+    return {
+      title: "HypeCast Daily",
+      description: SITE_DESCRIPTION,
+      openGraph: { title: SITE_TITLE, description: SITE_DESCRIPTION },
+      twitter: { card: "summary_large_image", title: SITE_TITLE, description: SITE_DESCRIPTION },
+    }
+  }
   const title = dailyOgTitle(episode.title, episode.date)
-  const description = episode.subtitle
+  const description = episode.subtitle?.trim() || SITE_DESCRIPTION
   // Link preview: prefer the stored v4 OG PNG; fall back to the stored cover_url (legacy SVG).
   const storedOg = (await storedCoverIds()).has(episode.id) ? `/api/covers/${encodeURIComponent(episode.id)}?format=og` : null
   const ogSource = storedOg ?? episode.coverUrl
   const images = ogSource ? [new URL(ogSource, appUrl()).toString()] : undefined
-  return { title: episode.title, description, openGraph: { title, description, images }, twitter: { title, description } }
+  return {
+    title: episode.title,
+    description,
+    openGraph: { title, description, images },
+    twitter: { card: "summary_large_image", title, description, images },
+  }
 }
 
 export default async function DailyDatePage({ params }: { params: Promise<{ date: string }> }) {

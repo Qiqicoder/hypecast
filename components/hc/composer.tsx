@@ -118,7 +118,7 @@ export function Composer({ hints = [] }: { hints?: StoryHint[] }) {
         >
           What&apos;s on your <em>mind?</em>
         </motion.h1>
-        <p className="mt-4 text-[16px] text-muted-foreground">Paste a post. Hear both sides.</p>
+        <p className="mt-4 text-[16px] text-muted-foreground">Paste a post. I&apos;ll turn it into a short podcast with links to the sources.</p>
       </div>
 
       <motion.form
@@ -305,10 +305,10 @@ export function Composer({ hints = [] }: { hints?: StoryHint[] }) {
             className="mt-8 rounded-[26px] bg-acid/45 p-6 ring-1 ring-ink/10"
           >
             <p className="font-serif text-[26px] leading-tight tracking-[-0.03em]">
-              Send it to the cats <em>on X.</em>
+              Or just tag me <em>on X.</em>
             </p>
             <p className="mt-2 max-w-[56ch] text-[14px] text-ink/75">
-              Web takes are on the way. For now, a reply with @HypeCastAI starts the take, and the link comes back in seconds.
+              I couldn&apos;t start this on the web just now. Tag me under the post and I&apos;ll send the link back.
             </p>
             <ul className="mt-5 space-y-2">
               {submitted.map((link, index) => (
@@ -339,7 +339,7 @@ export function Composer({ hints = [] }: { hints?: StoryHint[] }) {
       <div className="mt-12 border-t border-line pt-7 text-center">
         <span className="hc-eyebrow text-[10px] text-muted-foreground">Or, right where you found it</span>
         <p className="mt-3 text-[15px]">
-          Reply{" "}
+          Just tag me. Reply{" "}
           <button type="button" onClick={copyBot} className="relative border-b border-ink font-medium">
             @HypeCastAI
             <AnimatePresence>

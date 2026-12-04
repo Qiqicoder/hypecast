@@ -307,30 +307,31 @@ test("flash templates, one reply per path, and a crash does not double-post", as
         handle: "ada",
         status: "queued",
         step: 1,
-        eta_label: "Usually ready in about 2 minutes.",
+        eta_label: "",
       },
     }),
   )
-  assert.match(queued, /In the queue/)
-  assert.match(queued, /Usually ready in about 2 minutes\./)
+  assert.match(queued, /Your episode is cooking/)
   assert.match(queued, /@ada/)
   assert.match(queued, /take/i)
   const reading = renderToStaticMarkup(
-    createElement(TakeWaiting, { waited: 0, data: { found: true, handle: "ada", status: "reading", step: 2, eta_label: "About 2 minutes left." } }),
+    createElement(TakeWaiting, { waited: 0, data: { found: true, handle: "ada", status: "reading", step: 2, eta_label: "" } }),
   )
-  assert.match(reading, /Reading the thread/)
+  assert.match(reading, /Your episode is cooking/)
+  assert.match(reading, /Reading the original post/)
   const writing = renderToStaticMarkup(
-    createElement(TakeWaiting, { waited: 0, data: { found: true, handle: "ada", status: "writing", step: 3, eta_label: "About a minute left." } }),
+    createElement(TakeWaiting, { waited: 0, data: { found: true, handle: "ada", status: "writing", step: 3, eta_label: "" } }),
   )
-  assert.match(writing, /Writing the debate/)
+  assert.match(writing, /Your episode is cooking/)
   const voicing = renderToStaticMarkup(
-    createElement(TakeWaiting, { waited: 0, data: { found: true, handle: "ada", status: "voicing", step: 4, eta_label: "Less than a minute." } }),
+    createElement(TakeWaiting, { waited: 0, data: { found: true, handle: "ada", status: "voicing", step: 4, eta_label: "" } }),
   )
   assert.match(voicing, /Recording the voices/)
   const almost = renderToStaticMarkup(
-    createElement(TakeWaiting, { waited: 0, data: { found: true, handle: "ada", status: "almost_ready", step: 5, eta_label: "A few seconds." } }),
+    createElement(TakeWaiting, { waited: 0, data: { found: true, handle: "ada", status: "almost_ready", step: 5, eta_label: "" } }),
   )
-  assert.match(almost, /Almost ready/)
+  assert.match(almost, /Your episode is cooking/)
+  assert.match(almost, /Putting your take together/)
   const player = renderToStaticMarkup(
     createElement(EpisodeView, {
       episode: takeToEpisode({

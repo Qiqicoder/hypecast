@@ -117,12 +117,12 @@ export function Studio() {
     <main className="mx-auto grid w-full min-w-0 max-w-6xl gap-8 px-4 py-8 md:px-6 md:py-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-start">
       <div className="min-w-0 space-y-6">
         <div className="max-w-xl">
-          <p className="text-xs tracking-[0.18em] text-host uppercase">Two hosts, one story</p>
+          <p className="text-xs tracking-[0.18em] text-host uppercase">A short podcast, from a story</p>
           <h1 className="mt-3 font-heading text-4xl leading-[1.05] tracking-tight md:text-5xl">
             Turn today&apos;s AI story into a show you can play.
           </h1>
           <p className="mt-4 text-sm leading-relaxed text-muted-foreground md:text-base">
-            Paste a headline and the text, or a link. Sisyphus covers what&apos;s actually new. Fern tells the story and asks the clarifying question. You get the transcript, then an MP3.
+            Paste a headline and the text, or a link. I&apos;ll turn it into a short podcast with links to the sources. You get the transcript, then an MP3.
           </p>
         </div>
 
@@ -188,7 +188,7 @@ export function Studio() {
             </Button>
           </div>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            About four to six minutes when a model writes it. Hosts are Sisyphus and Fern. English only. Voices and scripts are AI-generated.
+            About four to six minutes when a model writes it. English only. Voices and scripts are AI-generated.
             {config && !config.mock ? ` Script model ${config.scriptModel}. Voice model ${config.ttsModel}.` : ""}
           </p>
         </form>
