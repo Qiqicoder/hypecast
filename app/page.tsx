@@ -1,29 +1,17 @@
-import { Suspense } from "react"
-import { DailyHome } from "@/components/daily-home"
-import { DemoEpisode } from "@/components/demo-episode"
-import { Studio } from "@/components/studio"
-import { getLatestReadyDaily } from "@/lib/daily/store"
-import { demoHandle, getPersonalPage } from "@/lib/x/page-data"
+import { Home } from "@/components/hc/home"
+import { toHome } from "@/components/hc/home-data"
+import { listDailyEpisodes } from "@/lib/daily/store"
+import type { DailyEpisode } from "@/lib/daily/types"
 
 export const dynamic = "force-dynamic"
 
 export default async function HomePage() {
-  const handle = demoHandle()
-  const [daily, data] = await Promise.all([getLatestReadyDaily().catch(() => null), getPersonalPage(handle)])
-  return (
-    <>
-      {daily ? <DailyHome episode={daily} /> : <DemoEpisode handle={handle} data={data} />}
-      <Suspense fallback={<StudioFallback />}>
-        <Studio />
-      </Suspense>
-    </>
-  )
-}
-
-function StudioFallback() {
-  return (
-    <main className="mx-auto max-w-6xl px-4 py-16 md:px-6">
-      <p className="text-sm text-muted-foreground">Opening the studio.</p>
-    </main>
-  )
+  const all = await listDailyEpisodes().catch(() => [] as DailyEpisode[])
+  const ready = all
+    .filter((episode) => episode.status === "ready" && !episode.isSample && episode.script)
+    .sort((a, b) => b.date.localeCompare(a.date))
+  const [latest, ...rest] = ready.map(toHome)
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date())
+  const notice = latest && latest.date < today ? "Yesterday's episode · Today's lands at 9 AM PT" : null
+  return <Home latest={latest ?? null} archive={rest} notice={notice} />
 }

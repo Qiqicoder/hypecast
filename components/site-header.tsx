@@ -1,60 +1,62 @@
 "use client"
 
+import React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { cn } from "cn"
+import { motion, useScroll, useTransform } from "motion/react"
 
 const links = [
-  { href: "/", label: "Studio" },
-  { href: "/stories", label: "Today's desk" },
+  { href: "/", label: "Daily", match: (path: string) => path === "/" || path.startsWith("/d") },
+  { href: "/make", label: "Make a take", match: (path: string) => path.startsWith("/make") || path.startsWith("/e/") },
 ]
 
 export function SiteHeader() {
   const pathname = usePathname()
+  const { scrollY } = useScroll()
+  const border = useTransform(scrollY, [0, 40], ["rgba(220,220,211,0)", "rgba(220,220,211,1)"])
+  const bg = useTransform(scrollY, [0, 40], ["rgba(250,249,245,0)", "rgba(250,249,245,0.86)"])
 
   return (
-    <header className="sticky top-0 z-30 border-b border-border/80 bg-background/75 backdrop-blur-md">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3 md:px-6">
-        <Link href="/" className="mr-auto flex items-center gap-2.5">
-          <span className="grid size-8 place-items-center rounded-lg bg-primary/15 ring-1 ring-primary/40">
-            <WaveMark />
-          </span>
-          <span>
-            <span className="block font-heading text-lg leading-none tracking-tight">HypeCast</span>
-            <span className="mt-1 block text-[11px] tracking-wide text-muted-foreground uppercase">
-              AI news, two hosts
-            </span>
+    <motion.header
+      className="hc-chrome sticky top-0 z-30 border-b backdrop-blur-md"
+      style={{ borderColor: border, backgroundColor: bg }}
+    >
+      <div className="mx-auto flex h-[68px] max-w-[1240px] items-center gap-6 px-5 md:px-10">
+        <Link href="/" className="group mr-auto inline-flex items-center gap-2" aria-label="HypeCast home">
+          <span className="font-serif text-[26px] font-semibold tracking-[-0.06em] sm:text-[30px]">HypeCast</span>
+          <span className="hc-spin text-[24px] leading-none text-orange transition-transform group-hover:scale-110" aria-hidden="true">
+            ✳
           </span>
         </Link>
-        <nav className="flex items-center gap-1 text-sm">
+        <nav className="flex items-center gap-1 text-[14px]">
           {links.map((link) => {
-            const active = link.href === "/" ? pathname === "/" : pathname.startsWith(link.href)
+            const active = link.match(pathname)
+            const pill = link.href === "/make"
             return (
               <Link
                 key={link.href}
                 href={link.href}
-                className={cn(
-                  "rounded-full px-3 py-1.5 transition-colors",
-                  active ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground",
-                )}
+                aria-current={active ? "page" : undefined}
+                className={
+                  pill
+                    ? `group ml-1 inline-flex items-center gap-2 rounded-full px-3.5 py-2.5 whitespace-nowrap sm:ml-2 sm:px-4 transition-colors ${active ? "bg-ink text-paper" : "bg-[#eeede6] hover:bg-[#e5e4dc]"}`
+                    : "relative px-3 py-2"
+                }
               >
                 {link.label}
+                {pill ? (
+                  <span className="inline-block text-[16px] leading-none transition-transform duration-300 group-hover:rotate-90" aria-hidden="true">
+                    +
+                  </span>
+                ) : null}
+                {!pill && active ? (
+                  <motion.span layoutId="nav-underline" className="absolute inset-x-3 -bottom-0.5 h-px bg-ink" />
+                ) : null}
               </Link>
             )
           })}
         </nav>
       </div>
-    </header>
-  )
-}
-
-function WaveMark() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-      <rect x="1" y="6" width="2" height="4" rx="1" fill="currentColor" className="text-host" />
-      <rect x="4.5" y="3" width="2" height="10" rx="1" fill="currentColor" className="text-host" />
-      <rect x="8" y="5" width="2" height="6" rx="1" fill="currentColor" className="text-foreground/80" />
-      <rect x="11.5" y="2.5" width="2" height="11" rx="1" fill="currentColor" className="text-skeptic" />
-    </svg>
+    </motion.header>
   )
 }

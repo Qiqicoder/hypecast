@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { TakeLive } from "@/components/take-live"
+import { TakeExperience } from "@/components/hc/take-experience"
 import { takeOgTitle, toPublicTake } from "@/lib/flash/public-take"
 import { getFlash } from "@/lib/flash/store"
 
@@ -19,5 +19,5 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default async function TakePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const job = await getFlash(id).catch(() => null)
-  return <TakeLive id={id} initial={toPublicTake(job)} />
+  return <TakeExperience id={id} initial={toPublicTake(job)} />
 }
