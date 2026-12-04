@@ -211,7 +211,8 @@ Ask Builder before changing any of the following:
 ## License
 
 AGPL-3.0. See `LICENSE` and `NOTICE`.
-=======
+---
+
 # HypeCast agent notes
 
 Backend and pipeline notes. Page layout is owned separately. Do not restyle the player to change these.
