@@ -8,13 +8,16 @@ import { canonicalWav } from "@/lib/audio/wav"
 
 const execFileAsync = promisify(execFile)
 
-/** Ziying, 11:51 PM PT Dec 3: slow the pace by about 8%. Tempo only; pitch is unchanged. */
-export const DEFAULT_TTS_SPEED = 0.92
+/**
+ * Default 1 = normal speed (Ziying, 12:42 AM PT Dec 4: the slowdown didn't sound good; restore the original speed).
+ * Set TTS_SPEED to change the tempo; pitch is unchanged.
+ */
+export const DEFAULT_TTS_SPEED = 1
 const MIN_SPEED = 0.5
 const MAX_SPEED = 2
 
 /**
- * Playback tempo for Gemini speech, from `TTS_SPEED` (default 0.92).
+ * Playback tempo for Gemini speech, from `TTS_SPEED` (default 1, normal speed).
  * 1 leaves the audio untouched. Values outside 0.5–2 or non-numbers fall back to the default.
  */
 export function ttsSpeed(): number {

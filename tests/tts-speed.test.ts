@@ -19,16 +19,16 @@ function withEnv(value: string | undefined, fn: () => void) {
   }
 }
 
-test("TTS_SPEED defaults to 0.92 and reads a valid override", () => {
-  withEnv(undefined, () => assert.equal(ttsSpeed(), 0.92))
-  assert.equal(DEFAULT_TTS_SPEED, 0.92)
+test("TTS_SPEED defaults to 1 (normal speed) and reads a valid override", () => {
+  withEnv(undefined, () => assert.equal(ttsSpeed(), 1))
+  assert.equal(DEFAULT_TTS_SPEED, 1)
   withEnv("1", () => assert.equal(ttsSpeed(), 1))
   withEnv("0.85", () => assert.equal(ttsSpeed(), 0.85))
 })
 
 test("TTS_SPEED ignores invalid or out-of-range values", () => {
   for (const bad of ["fast", "0", "-1", "0.3", "3"]) {
-    withEnv(bad, () => assert.equal(ttsSpeed(), 0.92, bad))
+    withEnv(bad, () => assert.equal(ttsSpeed(), 1, bad))
   }
 })
 
