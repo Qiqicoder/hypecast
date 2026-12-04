@@ -89,5 +89,13 @@ begin
 end;
 $$;
 
-revoke all on function public.save_flash_stack_item(uuid, text, text, text, text, text, text, text, text, timestamptz, timestamptz) from public;
+revoke all on function public.save_flash_stack_item(uuid, text, text, text, text, text, text, text, text, timestamptz, timestamptz) from public, anon, authenticated;
 grant execute on function public.save_flash_stack_item(uuid, text, text, text, text, text, text, text, text, timestamptz, timestamptz) to service_role;
+
+-- Supabase default privileges grant EXECUTE on new public functions to anon/authenticated directly,
+-- so revoke those too (same lockdown as admit_web_take in 010). The trigger function needs no
+-- direct EXECUTE grant: triggers run it regardless of the caller's function privileges.
+revoke all on function public.flash_stack_enforce_cap() from public, anon, authenticated;
+
+-- Same lockdown for the table itself (RLS is enabled with no policies, and the app uses the service role).
+revoke all on table public.flash_stack_items from anon, authenticated;
