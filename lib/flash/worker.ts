@@ -133,7 +133,7 @@ async function writeScript(job: FlashJob): Promise<void> {
   job.status = "writing"
   const sources = sourcesOf(job)
   const title = job.cachedText.root?.text.slice(0, 80) ?? "this thread"
-  // Output is English only, even when the thread is Chinese.
+  // Scripts are English only. Non-English threads were already skipped as non_english.
   const language = "en" as const
   const thread = sources.map((source) => `${source.author}: ${source.text}`).join("\n")
   job.cachedText.script = shouldMock()

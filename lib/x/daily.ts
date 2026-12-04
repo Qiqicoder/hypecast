@@ -135,7 +135,7 @@ function threadBrief(threads: Array<{ root: XPost; replies: XPost[] }>): string 
 }
 
 function episodeLanguage(): Language {
-  return process.env.PERSONAL_EPISODE_LANGUAGE === "zh" ? "zh" : "en"
+  return "en"
 }
 
 function previousUtcDay(day: string): string {

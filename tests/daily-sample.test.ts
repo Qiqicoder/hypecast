@@ -76,8 +76,10 @@ test("a sample stays off the live date and the homepage, and zh requests come ou
   // Output is English only: a zh request is ignored.
   assert.equal(zh.script.language, "en")
   assert.equal(zh.script.lines.at(-1)?.text, dailyCta("en"))
-  assert.match(zh.script.lines[0]?.text ?? "", /Fern/)
-  assert.match(zh.script.lines[1]?.text ?? "", /Sisyphus/)
+  assert.match(zh.script.lines[0]?.text ?? "", /Sisyphus/)
+  assert.match(zh.script.lines[1]?.text ?? "", /Fern/)
+  assert.ok(zh.script.coverHook)
+  assert.ok(zh.script.coverMotif)
 
   const live = await post({ date: "2026-12-03", stories })
   const liveBody = await live.json()

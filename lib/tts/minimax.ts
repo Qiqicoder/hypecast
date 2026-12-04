@@ -8,8 +8,8 @@ export const minimaxTtsConfig = {
   endpoint: process.env.MINIMAX_TTS_ENDPOINT?.trim() || "https://api.minimax.io/v1/t2a_v2",
   model: process.env.MINIMAX_TTS_MODEL?.trim() || "speech-02-turbo",
   voices: {
-    mira: process.env.MINIMAX_TTS_VOICE_HOST?.trim() || "female-shaonv",
-    ren: process.env.MINIMAX_TTS_VOICE_SKEPTIC?.trim() || "male-qn-qingse",
+    mira: process.env.MINIMAX_TTS_VOICE_FERN?.trim() || process.env.MINIMAX_TTS_VOICE_HOST?.trim() || "female-shaonv",
+    ren: process.env.MINIMAX_TTS_VOICE_SISYPHUS?.trim() || process.env.MINIMAX_TTS_VOICE_SKEPTIC?.trim() || "male-qn-qingse",
   } satisfies Record<Speaker, string>,
 }
 

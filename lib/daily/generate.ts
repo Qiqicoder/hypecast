@@ -1,5 +1,6 @@
 import { hasGeminiKey, geminiScriptModelList, shouldMock } from "@/lib/config"
 import { extractMainText, fetchPageHtml } from "@/lib/fetch-article"
+import { coverFields } from "@/lib/cover-art"
 import { allowedUrls, dailyCta, dailyLang, dailySubtitle, hostCast, wordCount, type DailyLang } from "@/lib/daily/script"
 import { podcastFormat } from "@/lib/format"
 import type { DailyChapter, DailyStory } from "@/lib/daily/types"
@@ -18,8 +19,10 @@ type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 
 const SPEAKERS: Record<string, Speaker> = {
   mira: "mira",
+  fern: "mira",
   hype: "mira",
   ren: "ren",
+  sisyphus: "ren",
   "hold on": "ren",
   holdon: "ren",
 }
@@ -130,7 +133,6 @@ export async function sourceContext(stories: DailyStory[]): Promise<string[]> {
 }
 
 function prompt(stories: DailyStory[], date: string, context: string[], previous: string, lang: DailyLang): string {
-  const hosts = hostCast()
   const lead = [...stories].sort((a, b) => b.debateWorthiness - a.debateWorthiness || b.storyScore - a.storyScore)[0]
   const blocks = stories.map((story, index) => {
     const urls = story.urls.join("\n")
@@ -138,17 +140,17 @@ function prompt(stories: DailyStory[], date: string, context: string[], previous
       `Story ${index} — ${story.title}`,
       `Chapter id: story-${index}`,
       `Why it is timely (context, do not read as a caption): ${story.whyToday || story.summary}`,
-      `${hosts.pro}'s case, spoken only by mira: ${story.pro || story.summary}`,
-      `${hosts.con}'s pushback, spoken only by ren: ${story.con || story.debate}`,
+      `Material, not assigned to a host — one angle: ${story.pro || story.summary}`,
+      `Material, not assigned to a host — another angle: ${story.con || story.debate}`,
       `Source URLs for this story:\n${urls}`,
       `Page text, context only. Do not quote headings, menus, or read it verbatim:\n${context[index] || "(none)"}`,
     ].join("\n")
   })
   return [
-    `Write one continuous HypeCast Daily episode for ${dailySubtitle(date, stories.length)}. Language: ${lang === "zh" ? "Simplified Chinese" : "English"}.`,
-    `Hosts: ${hostCast().pro} (mira, makes the case) and ${hostCast().con} (ren, pushes back). They introduce themselves in the opening lines.`,
+    `Write one continuous HypeCast Daily episode for ${dailySubtitle(date, stories.length)}. Language: English.`,
+    `Hosts: ${hostCast().sisyphus} (ren) explains the technology and what is actually new. ${hostCast().fern} (mira) tells the story, explains why it matters, and asks a clarifying or counter question. They introduce themselves in the opening lines. Do not assign pro or con angles to a host.`,
     `The last line must be exactly: ${dailyCta(lang)}`,
-    lengthLine(lang),
+    lengthLine(),
     `The most debatable story, which the title should lead with, is: ${lead?.title}.`,
     previous ? `Your previous draft failed: ${previous}\nReturn a corrected JSON object only.` : "",
     blocks.join("\n\n"),
@@ -157,38 +159,40 @@ function prompt(stories: DailyStory[], date: string, context: string[], previous
     .join("\n\n")
 }
 
-function lengthLine(lang: DailyLang): string {
+function lengthLine(): string {
   const band = podcastFormat().lengths.daily
-  return lang === "zh"
-    ? `Write ${band.targetMin} to ${band.targetMax} Chinese characters. Count each character as one word. Stay between ${band.minWords} and ${band.maxWords}.`
-    : `Write ${band.targetMin} to ${band.targetMax} words. Stay between ${band.minWords} and ${band.maxWords}.`
+  return `Write ${band.targetMin} to ${band.targetMax} words. Stay between ${band.minWords} and ${band.maxWords}.`
 }
 
 function dailySystem(): string {
   const format = podcastFormat()
   const band = format.lengths.daily
-  return `You write HypeCast Daily, one continuous two-host conversation.
+  const fern = format.hosts.fern
+  const sisyphus = format.hosts.sisyphus
+  return `You write HypeCast Daily, one continuous two-host conversation in English.
 The host names and personalities come from configuration. In this episode:
-- "mira" is ${format.hosts.pro.name}. ${format.hosts.pro.personality} mira speaks the pro angle and says the name ${format.hosts.pro.name} in the opening.
-- "ren" is ${format.hosts.con.name}. ${format.hosts.con.personality} ren speaks the con angle and says the name ${format.hosts.con.name} in the opening.
-Never give ${format.hosts.pro.name} the con, and never give ${format.hosts.con.name} the pro.
-Both voices are gender-neutral. Do not describe either host as a man or a woman, and do not write a gendered vocal contrast.
+- "ren" is ${sisyphus.name}. ${sisyphus.personality} ${sisyphus.name} may use the catchphrase "Here's what's actually new." at most once in the episode, and says that name in the opening.
+- "mira" is ${fern.name}. ${fern.personality} ${fern.name} may use the catchphrase "Here's why this matters." at most once in the episode, and says that name in the opening.
+Do not assign a pro or con angle to either host. pro_angle and con_angle in the input are material only. Both reach conclusions from the evidence.
+Do not describe either host with he or she, or as a man or a woman, and do not write a gendered vocal contrast. Do not use old host names (Mira, Ren, Hype, Hold on).
 
 Sound like two people talking. No meta narration. Do not say "today's lead is" plus a title. Do not say "there are N stories". Do not read why_today or a like-count as a caption. Mention a number only if it is part of a natural sentence, and at most once in the whole episode. Prefer no engagement counts.
 Page text is background. Do not quote nav, "related articles", "view more", or numbered section labels.
+Do not use hype words such as revolutionary or game-changer, or filler such as "Great question", "Let's dive in", "Okay, hear me out.", or "Hold that thought."
 
 Shape:
-- Chapter "open": 2 or 3 lines. ${format.hosts.pro.name} says that name and hooks the most debatable story. ${format.hosts.con.name} says that name and pushes back in one line. Do not list every story.
-- One chapter per story, id "story-0" onward, label equal to that story's title. About 6 to 8 lines is the target, not a hard rule. The pro case, the con case, one short clash, and if another story follows, a handoff.
+- Chapter "open": ${sisyphus.name} opens with "Good morning. I'm ${sisyphus.name}." ${fern.name} follows with "And I'm ${fern.name}. This is HypeCast Daily," plus the date. ${fern.name} hooks the story worth starting with; ${sisyphus.name} adds what is actually new. Do not list every story.
+- One chapter per story, id "story-0" onward, label equal to that story's title. About 6 to 8 lines is the target, not a hard rule. ${fern.name} frames the story, ${sisyphus.name} explains what is new, ${fern.name} explains why it matters and asks one clarifying or counter question, ${sisyphus.name} answers, and if another story follows, a handoff.
 - Chapter "connect", label "What connects these": 2 to 4 lines. One shared tension, or say honestly that the picks do not share one. No new facts.
 - Chapter "outro", label "Outro": 1 to 3 lines. The last line of the episode must be exactly the CTA sentence in the user message, including @HypeCastAI.
 
-Length: ${band.targetMin} to ${band.targetMax} words, about ${band.minutesMin} to ${band.minutesMax} minutes. Never under ${band.minWords} or over ${band.maxWords}. For Chinese, count each character as one word.
-Title: at most 60 characters, a plain noun phrase that leads with the most debatable story. No date, no question mark, no ALL CAPS, no ellipsis, no truncation.
+Length: ${band.targetMin} to ${band.targetMax} words, about ${band.minutesMin} to ${band.minutesMax} minutes. Never under ${band.minWords} or over ${band.maxWords}.
+Title: at most 60 characters, a plain noun phrase that leads with the most timely story. No date, no question mark, no ALL CAPS, no ellipsis, no truncation.
+Also return "cover_hook" (2 to 4 words, at most 24 characters) and "cover_motif" (one of model, chip, open_source, agent, robot, compute, policy, data).
 Every line includes sourceUrl, copied from that story's source URLs.
 
 Return one JSON object:
-{"title": string, "lines": [{"speaker": "mira"|"ren", "text": string, "sourceUrl": string, "chapter": "open"|"story-0"|"connect"|"outro"}]}`
+{"title": string, "cover_hook": string, "cover_motif": string, "lines": [{"speaker": "mira"|"ren", "text": string, "sourceUrl": string, "chapter": "open"|"story-0"|"connect"|"outro"}]}`
 }
 
 async function requestModel(user: string, model: string, fetchImpl: FetchLike): Promise<string> {
@@ -217,9 +221,10 @@ async function requestModel(user: string, model: string, fetchImpl: FetchLike): 
   return text
 }
 
-function parseDraft(raw: string, stories: DailyStory[], date: string, lang: DailyLang): DailyScript {
+function parseDraft(raw: string, stories: DailyStory[], date: string, _lang: DailyLang): DailyScript {
+  void _lang
   const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "")
-  const data = JSON.parse(cleaned) as { title?: string; lines?: Array<Record<string, unknown>> }
+  const data = JSON.parse(cleaned) as { title?: string; cover_hook?: unknown; coverHook?: unknown; cover_motif?: unknown; coverMotif?: unknown; lines?: Array<Record<string, unknown>> }
   const title = typeof data.title === "string" ? data.title.trim() : ""
   const lines: ScriptLine[] = []
   const chapterIds: string[] = []
@@ -232,10 +237,16 @@ function parseDraft(raw: string, stories: DailyStory[], date: string, lang: Dail
     chapterIds.push(chapter)
     lines.push({ speaker, text, ...(sourceUrl ? { sourceUrl } : {}) })
   }
+  const cover = coverFields({
+    hook: data.cover_hook ?? data.coverHook,
+    motif: data.cover_motif ?? data.coverMotif,
+    title,
+    extra: stories.map((story) => story.title).join(" "),
+  })
   return {
     title,
     subtitle: dailySubtitle(date, stories.length),
-    script: { title, language: lang, lines },
+    script: { title, language: "en", lines, coverHook: cover.coverHook, coverMotif: cover.coverMotif },
     chapters: chaptersFrom(chapterIds, stories),
   }
 }
@@ -273,24 +284,29 @@ function mockDailyScript(stories: DailyStory[], date: string, lang: DailyLang): 
   const cta = dailyCta(lang)
   add("Open", lead.urls, [
     {
+      speaker: "ren",
+      text: `Good morning. I'm ${hosts.sisyphus}.`,
+      sourceUrl: url,
+    },
+    {
       speaker: "mira",
-      text: lang === "zh" ? `我是 ${hosts.pro}。${lead.pro || lead.title}` : `I'm ${hosts.pro}. ${lead.pro || lead.title}`,
+      text: `And I'm ${hosts.fern}. This is HypeCast Daily, ${date}. ${lead.whyToday || lead.title}`,
       sourceUrl: url,
     },
     {
       speaker: "ren",
-      text: lang === "zh" ? `我是 ${hosts.con}。${lead.con || lead.title}` : `I'm ${hosts.con}. ${lead.con || lead.title}`,
+      text: `Here's what's actually new. ${lead.pro || lead.title}`,
       sourceUrl: url,
     },
   ])
   stories.forEach((story, index) => {
     const source = story.urls[0] ?? url
     const spoken: ScriptLine[] = [
-      { speaker: "mira", text: story.pro || story.summary || story.title, sourceUrl: source },
-      { speaker: "ren", text: story.con || "Hold on. The source does not settle the cost.", sourceUrl: source },
-      { speaker: "mira", text: story.summary || story.pro || story.title, sourceUrl: source },
-      { speaker: "ren", text: story.debate || story.con || "The failure mode is still sitting in the source.", sourceUrl: source },
-      { speaker: "mira", text: story.pro || story.title, sourceUrl: source },
+      { speaker: "mira", text: `So the story goes like this. ${story.summary || story.whyToday || story.title}`, sourceUrl: source },
+      { speaker: "ren", text: story.pro || story.title, sourceUrl: source },
+      { speaker: "mira", text: `${index === 0 ? "Here's why this matters. " : ""}${story.con || story.debate || story.title}`, sourceUrl: source },
+      { speaker: "ren", text: story.debate || story.pro || "The source has to name the mechanism, not just the headline.", sourceUrl: source },
+      { speaker: "mira", text: "What would change if the evidence were thinner than the claim?", sourceUrl: source },
       {
         speaker: "ren",
         text: index < stories.length - 1 ? "That same tension shows up in a different bet." : story.con || story.title,
@@ -304,15 +320,16 @@ function mockDailyScript(stories: DailyStory[], date: string, lang: DailyLang): 
     { speaker: "ren", text: "And if they do not, the contrast is the point.", sourceUrl: url },
   ])
   add("Outro", lead.urls, [
-    { speaker: "mira", text: lang === "zh" ? "这就是今天的节目。" : "That is the daily.", sourceUrl: url },
+    { speaker: "mira", text: "That is the daily.", sourceUrl: url },
     { speaker: "mira", text: cta, sourceUrl: url },
   ])
   const other = stories.find((story) => story !== lead)
   const title = [hook(lead.title), other ? hook(other.title) : ""].filter(Boolean).join(" and ").slice(0, 60)
+  const cover = coverFields({ title, extra: stories.map((story) => story.title).join(" ") })
   return {
     title,
     subtitle: dailySubtitle(date, stories.length),
-    script: { title, language: lang, lines },
+    script: { title, language: "en", lines, coverHook: cover.coverHook, coverMotif: cover.coverMotif },
     chapters,
   }
 }

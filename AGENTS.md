@@ -42,7 +42,7 @@ lib/
   jobs/               studio job + local/versioned audio store
   supabase.ts         server client, audio upload/download
   config.ts           provider and model selection
-assets/tones/         short demo beeps for Mira, Ren, and pauses (not BGM)
+assets/tones/         short demo beeps for Fern, Sisyphus, and pauses (not BGM)
 scripts/              x:oauth PKCE helper, story import
 supabase/
   schema.sql          full schema for a new database
@@ -83,24 +83,24 @@ Names only. Values live in `.env.local` or Vercel, never in git. `.env.example` 
 | `GEMINI_FALLBACK_MODELS` | Comma-separated script models tried after 429 or 503. |
 | `GEMINI_TTS_MODEL` | Multi-speaker speech model. |
 | `GEMINI_TTS_FALLBACK_MODEL` | TTS model used when the primary returns 429, 503, or is missing. |
-| `GEMINI_TTS_VOICE_HOST` | Mira's Gemini voice. |
-| `GEMINI_TTS_VOICE_SKEPTIC` | Ren's Gemini voice. |
+| `GEMINI_TTS_VOICE_FERN` | Fern's Gemini voice (mira). Falls back to `GEMINI_TTS_VOICE_HOST`. |
+| `GEMINI_TTS_VOICE_SISYPHUS` | Sisyphus's Gemini voice (ren). Falls back to `GEMINI_TTS_VOICE_SKEPTIC`. |
 | `OPENAI_API_KEY` | Used when a provider is `openai`, or when no Gemini key is set. |
 | `OPENAI_MODEL` | OpenAI chat/script model. |
 | `OPENAI_BASE_URL` | OpenAI API origin. |
 | `OPENAI_TTS_MODEL` | OpenAI speech model. |
-| `OPENAI_TTS_VOICE_HOST` | Mira, when OpenAI speaks. |
-| `OPENAI_TTS_VOICE_SKEPTIC` | Ren, when OpenAI speaks. |
+| `OPENAI_TTS_VOICE_FERN` | Fern, when OpenAI speaks. Falls back to `OPENAI_TTS_VOICE_HOST`. |
+| `OPENAI_TTS_VOICE_SISYPHUS` | Sisyphus, when OpenAI speaks. Falls back to `OPENAI_TTS_VOICE_SKEPTIC`. |
 | `DASHSCOPE_API_KEY` | Reserved for Qwen3-TTS. |
 | `DASHSCOPE_TTS_ENDPOINT` | Qwen TTS endpoint. |
 | `QWEN_TTS_MODEL` | Qwen speech model name. |
-| `QWEN_TTS_VOICE_HOST` | Qwen Mira voice. |
-| `QWEN_TTS_VOICE_SKEPTIC` | Qwen Ren voice. |
+| `QWEN_TTS_VOICE_FERN` | Qwen Fern voice. Falls back to `QWEN_TTS_VOICE_HOST`. |
+| `QWEN_TTS_VOICE_SISYPHUS` | Qwen Sisyphus voice. Falls back to `QWEN_TTS_VOICE_SKEPTIC`. |
 | `MINIMAX_API_KEY` | Reserved for MiniMax T2A. |
 | `MINIMAX_TTS_ENDPOINT` | MiniMax TTS endpoint. |
 | `MINIMAX_TTS_MODEL` | MiniMax speech model name. |
-| `MINIMAX_TTS_VOICE_HOST` | MiniMax Mira voice. |
-| `MINIMAX_TTS_VOICE_SKEPTIC` | MiniMax Ren voice. |
+| `MINIMAX_TTS_VOICE_FERN` | MiniMax Fern voice. Falls back to `MINIMAX_TTS_VOICE_HOST`. |
+| `MINIMAX_TTS_VOICE_SISYPHUS` | MiniMax Sisyphus voice. Falls back to `MINIMAX_TTS_VOICE_SKEPTIC`. |
 
 ### Supabase, URLs, and local store
 
@@ -115,7 +115,7 @@ Names only. Values live in `.env.local` or Vercel, never in git. `.env.example` 
 | `HYPECAST_DATA_DIR` | Local JSON/audio store when Supabase is unset. Defaults to `/tmp/hypecast`. |
 | `FFMPEG_PATH` | Optional absolute ffmpeg path for pauses between lines. |
 | `HYPECAST_DEMO_HANDLE` | Homepage demo episode handle (fixture user is `alice`). |
-| `PERSONAL_EPISODE_LANGUAGE` | Language of personal X episodes: `en` or `zh`. |
+| `PERSONAL_EPISODE_LANGUAGE` | Ignored. Personal episodes are English only. |
 
 ### X bot
 
@@ -241,28 +241,28 @@ Speech is left at full level. Beds are bumpers, not a bed under the whole episod
 
 One file: `config/podcast-format.json`. Env overrides win.
 
-| Role | Speaker id | Default name | Default voice | Env |
-| --- | --- | --- | --- | --- |
-| Pro, makes the case | `mira` | Fern | Schedar | `DAILY_HOST_PRO`, `GEMINI_TTS_VOICE_HOST`, `DAILY_HOST_PRO_PERSONALITY` |
-| Con, pushes back | `ren` | Sisyphus | Sadaltager | `DAILY_HOST_CON`, `GEMINI_TTS_VOICE_SKEPTIC`, `DAILY_HOST_CON_PERSONALITY` |
+| Host | Speaker id | Default voice | Env |
+| --- | --- | --- | --- |
+| Fern — story, why it matters, clarifying or counter questions | `mira` | Schedar | `DAILY_HOST_FERN`, `GEMINI_TTS_VOICE_FERN`, `DAILY_HOST_FERN_PERSONALITY` (PRO / HOST names still work as fallbacks) |
+| Sisyphus — technical, what's actually new, calm and measured | `ren` | Sadaltager | `DAILY_HOST_SISYPHUS`, `GEMINI_TTS_VOICE_SISYPHUS`, `DAILY_HOST_SISYPHUS_PERSONALITY` (CON / SKEPTIC names still work as fallbacks) |
 
-Personalities in that file are copied into the daily and flash script prompts. Fern is unhurried, logical, and the stronger storyteller. Sisyphus knows AI and tech deeply and stays calm.
+Personalities in that file are copied into the daily and flash script prompts. Do not model the hosts as pro vs con. `pro_angle` / `con_angle` on a story are material only and are never assigned to a person. Catchphrases, at most once per host per episode: Sisyphus "Here's what's actually new." Fern "Here's why this matters." Do not use he or she in prompts or copy.
 
 Word bounds, also in that file:
 
 - Flash: 75–120 seconds. Validator `FLASH_WORDS_MIN`–`FLASH_WORDS_MAX` (180–320). Target 200–280.
 - Daily: 8–10 minutes. Validator `DAILY_WORDS_MIN`–`DAILY_WORDS_MAX` (1100–1700). Target 1200–1500.
 
-Chinese counts each Han character as one word, so the same numbers apply to `lang: "zh"`.
+Scripts are English only. Word counts are English word counts.
 
 ## Voices
 
 Gemini's prebuilt voices publish a style label, not a gender. The old pair was Kore (Firm) and Puck (Upbeat), which listeners hear as a female/male contrast. That mapping is dropped.
 
 - Fern uses **Schedar**. Google's label is "Even", which fits an unhurried, logical storyteller.
-- Sisyphus uses **Sadaltager**. Google's label is "Knowledgeable", which fits a calm, technical pushback.
+- Sisyphus uses **Sadaltager**. Google's label is "Knowledgeable", which fits a calm, measured technical read.
 
-The styles are distinct. Neither label is a gender. Both are official prebuilt names on `gemini-3.1-flash-tts-preview`. Change them with `GEMINI_TTS_VOICE_HOST` and `GEMINI_TTS_VOICE_SKEPTIC`.
+The styles are distinct. Neither label is a gender. Both are official prebuilt names on `gemini-3.1-flash-tts-preview`. Change them with `GEMINI_TTS_VOICE_FERN` and `GEMINI_TTS_VOICE_SISYPHUS` (HOST / SKEPTIC still work as fallbacks).
 
 TTS still addresses the model as `Host` and `Skeptic`. Those are the multi-speaker labels, not the names the audience hears.
 
@@ -278,6 +278,8 @@ Expected successful calls per episode: **1 for a flash, 2–3 for a full daily, 
 
 ## Languages
 
-Daily: `lang: "en"` or `lang: "zh"` on `POST /api/admin/daily`. Chinese CTA: `想做一期自己的，在任意帖子下回复 @HypeCastAI。`
+English only. Scripts, audio, and transcripts are English. A `lang: "zh"` on `POST /api/admin/daily` is ignored and still produces English, including the CTA: `Reply @HypeCastAI under any thread.`
 
-Flash: an English thread and a Chinese thread both get a take. Other languages get the T4 `non_english` reply.
+Flash: only an English thread gets a take. Chinese and other non-English threads get the T4 `non_english` reply.
+
+Cover art fields `cover_hook` and `cover_motif` are documented in `docs/cover-art-style.md` and returned by `GET /api/episodes/:id` and `GET /api/e/:id`.

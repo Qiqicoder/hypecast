@@ -29,6 +29,8 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       subtitle: episode.subtitle,
       audio_url: episode.audioUrl,
       cover_url: episode.coverUrl,
+      cover_hook: episode.script?.coverHook ?? null,
+      cover_motif: episode.script?.coverMotif ?? null,
       duration_seconds: episode.durationSeconds,
       chapters: episode.chapters.map((chapter) => ({
         id: chapter.id,

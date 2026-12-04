@@ -19,45 +19,70 @@ export interface LengthBand {
 }
 
 export interface PodcastFormat {
-  hosts: { pro: HostSide; con: HostSide }
-  voices: { pro: string; con: string; why: string }
+  hosts: { fern: HostSide; sisyphus: HostSide }
+  voices: { fern: string; sisyphus: string; why: string }
   lengths: { flash: LengthBand; daily: LengthBand }
   tts: { dailyMaxCalls: number; flashMaxCalls: number; maxAttempts: number; maxChunkChars: number; retryDelaysMs: number[] }
   mix: { introGain: number; stingGain: number; outroGain: number; duck: number; fadeMs: number }
 }
 
-function textEnv(name: string, fallback: string): string {
-  const value = process.env[name]?.trim()
-  return value || fallback
+function textEnv(names: string[], fallback: string): string {
+  for (const name of names) {
+    const value = process.env[name]?.trim()
+    if (value) return value
+  }
+  return fallback
 }
 
 function numEnv(name: string, fallback: number): number {
-  const raw = process.env[name]?.trim()
-  if (!raw) return fallback
-  const value = Number(raw)
+  const rawValue = process.env[name]?.trim()
+  if (!rawValue) return fallback
+  const value = Number(rawValue)
   return Number.isFinite(value) && value >= 0 ? value : fallback
+}
+
+function hostRecord(): { fern: { name: string; voice: string; personality: string }; sisyphus: { name: string; voice: string; personality: string } } {
+  const legacy = raw as unknown as {
+    hosts: Record<string, { name: string; voice: string; personality: string }>
+    voices: Record<string, string>
+  }
+  const fern = legacy.hosts.fern ?? legacy.hosts.pro
+  const sisyphus = legacy.hosts.sisyphus ?? legacy.hosts.con
+  return {
+    fern: {
+      name: fern.name,
+      voice: legacy.voices.fern ?? legacy.voices.pro ?? fern.voice,
+      personality: fern.personality,
+    },
+    sisyphus: {
+      name: sisyphus.name,
+      voice: legacy.voices.sisyphus ?? legacy.voices.con ?? sisyphus.voice,
+      personality: sisyphus.personality,
+    },
+  }
 }
 
 /** Hosts, length bounds, TTS budget, and mix levels. Env overrides the JSON file. */
 export function podcastFormat(): PodcastFormat {
-  const proVoice = textEnv("GEMINI_TTS_VOICE_HOST", raw.voices.pro)
-  const conVoice = textEnv("GEMINI_TTS_VOICE_SKEPTIC", raw.voices.con)
+  const defaults = hostRecord()
+  const fernVoice = textEnv(["GEMINI_TTS_VOICE_FERN", "GEMINI_TTS_VOICE_HOST"], defaults.fern.voice)
+  const sisyphusVoice = textEnv(["GEMINI_TTS_VOICE_SISYPHUS", "GEMINI_TTS_VOICE_SKEPTIC"], defaults.sisyphus.voice)
   return {
     hosts: {
-      pro: {
+      fern: {
         id: "mira",
-        name: textEnv("DAILY_HOST_PRO", raw.hosts.pro.name),
-        voice: proVoice,
-        personality: textEnv("DAILY_HOST_PRO_PERSONALITY", raw.hosts.pro.personality),
+        name: textEnv(["DAILY_HOST_FERN", "DAILY_HOST_PRO"], defaults.fern.name),
+        voice: fernVoice,
+        personality: textEnv(["DAILY_HOST_FERN_PERSONALITY", "DAILY_HOST_PRO_PERSONALITY"], defaults.fern.personality),
       },
-      con: {
+      sisyphus: {
         id: "ren",
-        name: textEnv("DAILY_HOST_CON", raw.hosts.con.name),
-        voice: conVoice,
-        personality: textEnv("DAILY_HOST_CON_PERSONALITY", raw.hosts.con.personality),
+        name: textEnv(["DAILY_HOST_SISYPHUS", "DAILY_HOST_CON"], defaults.sisyphus.name),
+        voice: sisyphusVoice,
+        personality: textEnv(["DAILY_HOST_SISYPHUS_PERSONALITY", "DAILY_HOST_CON_PERSONALITY"], defaults.sisyphus.personality),
       },
     },
-    voices: { pro: proVoice, con: conVoice, why: raw.voices.why },
+    voices: { fern: fernVoice, sisyphus: sisyphusVoice, why: raw.voices.why },
     lengths: {
       flash: {
         secondsMin: raw.lengths.flash.secondsMin,

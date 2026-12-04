@@ -25,6 +25,8 @@ export interface PublicTake {
   reason?: FailReason
   share_url?: string
   updated_at?: string
+  cover_hook?: string
+  cover_motif?: string
 }
 
 const STEPS: Record<string, { step: number; eta: string }> = {
@@ -57,6 +59,8 @@ export function toPublicTake(job: FlashJob | null): PublicTake {
     payload.eta_label = STEPS[status]!.eta
   }
   if (script?.title) payload.title = script.title
+  if (script?.coverHook) payload.cover_hook = script.coverHook
+  if (script?.coverMotif) payload.cover_motif = script.coverMotif
   if (job.cachedText.root) {
     payload.thread = {
       author: job.cachedText.root.author,

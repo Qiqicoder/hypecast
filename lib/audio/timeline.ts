@@ -33,7 +33,7 @@ export interface TimelinePart {
 
 export interface TranscriptSegment {
   kind: PartKind
-  /** "mira" = Fern, "ren" = Sisyphus. Null for music parts and unsplit groups. */
+  /** Speaker ids stay "mira" (Fern) and "ren" (Sisyphus). Null for music parts and unsplit groups. */
   speaker: "mira" | "ren" | null
   text: string | null
   line_start: number | null

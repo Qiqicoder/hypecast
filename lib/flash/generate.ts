@@ -29,7 +29,7 @@ export async function generateFlashScript(input: {
       attempts += 1
       try {
         const raw = await requestFlash(input, model, feedback, fetchImpl)
-        const script = parseScript(raw, input.language)
+        const script = parseScript(raw, "en")
         const words = wordCount(script)
         if (words < band.minWords || words > band.maxWords) {
           feedback = `Script is ${words} words. Stay between ${band.minWords} and ${band.maxWords}.`
@@ -70,9 +70,9 @@ async function requestFlash(
           parts: [
             {
               text: [
-                `Language: ${input.language === "zh" ? "Simplified Chinese" : "English"}.`,
+                `Language: English.`,
                 `Thread title seed: ${input.title}`,
-                `${format.hosts.pro.name} (${format.hosts.pro.id}) makes the case. ${format.hosts.con.name} (${format.hosts.con.id}) pushes back.`,
+                `${format.hosts.sisyphus.name} (ren) explains what is actually new. ${format.hosts.fern.name} (mira) tells the story and why it matters. Do not assign pro or con angles to a host.`,
                 `They introduce themselves by those names. Target ${band.targetMin} to ${band.targetMax} words, about ${band.secondsMin} to ${band.secondsMax} seconds.`,
                 feedback ? `Your previous draft failed: ${feedback}` : "",
                 "Thread:",
@@ -99,15 +99,16 @@ async function requestFlash(
 }
 
 function flashSystem(language: Language): string {
+  void language
   const format = podcastFormat()
   const band = format.lengths.flash
   const hosts = format.hosts
-  return `You write one HypeCast take, a two-host argument about a single thread.
-- "mira" is ${hosts.pro.name}. ${hosts.pro.personality}
-- "ren" is ${hosts.con.name}. ${hosts.con.personality}
-Both voices are gender-neutral. Do not describe either host as a man or a woman.
-${hosts.pro.name} opens and closes. ${hosts.con.name} speaks at least twice.
-Length: ${band.targetMin} to ${band.targetMax} spoken words, about ${band.secondsMin} to ${band.secondsMax} seconds. Stay between ${band.minWords} and ${band.maxWords}. For Chinese, count each character as one word.
-Language: ${language === "zh" ? "Simplified Chinese, with a space around English terms." : "conversational English."}
-Do not invent numbers or quotes. Return one JSON object: {"title": string, "language": "${language}", "lines": [{"speaker": "mira"|"ren", "text": string}]}.`
+  return `You write one HypeCast take, a two-host conversation about a single thread, in English.
+- "ren" is ${hosts.sisyphus.name}. ${hosts.sisyphus.personality} Catchphrase, at most once: "Here's what's actually new."
+- "mira" is ${hosts.fern.name}. ${hosts.fern.personality} Catchphrase, at most once: "Here's why this matters."
+Do not assign pro or con angles to a host. Both reach conclusions from the evidence. Do not describe either host with he or she, or as a man or a woman. Do not use old host names.
+${hosts.sisyphus.name} opens. ${hosts.fern.name} closes with exactly: Reply @HypeCastAI under any thread.
+Length: ${band.targetMin} to ${band.targetMax} spoken words, about ${band.secondsMin} to ${band.secondsMax} seconds. Stay between ${band.minWords} and ${band.maxWords}.
+Also return "cover_hook" (2 to 4 words, at most 24 characters) and "cover_motif" (one of model, chip, open_source, agent, robot, compute, policy, data).
+Do not invent numbers or quotes. Return one JSON object: {"title": string, "language": "en", "cover_hook": string, "cover_motif": string, "lines": [{"speaker": "mira"|"ren", "text": string}]}.`
 }

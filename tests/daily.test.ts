@@ -90,8 +90,10 @@ test("daily script, publish, caps, and the homepage card", async () => {
   assert.equal(band.maxWords, 1700)
   const short = validateDraft(composed, [], "en")
   assert.match(short ?? "", /Under 1100/)
-  assert.equal(composed.script.lines[0]?.speaker, "mira")
-  assert.equal(composed.script.lines[1]?.speaker, "ren")
+  assert.equal(composed.script.lines[0]?.speaker, "ren")
+  assert.equal(composed.script.lines[1]?.speaker, "mira")
+  assert.ok(composed.script.coverHook)
+  assert.ok(composed.script.coverMotif)
   assert.equal(composed.script.lines.some((line) => /there are \d+ stories|today's lead is|13,168 likes/i.test(line.text)), false)
   assert.equal(composed.script.lines.at(-1)?.text, "Reply @HypeCastAI under any thread.")
   assert.deepEqual(
