@@ -1,5 +1,6 @@
 import { pacificDay } from "@/lib/flash/limits"
 import { listFlashes } from "@/lib/flash/store"
+import { publicStackItems, stackStore, type PublicStackItem } from "@/lib/flash/stack"
 import type { FlashJob } from "@/lib/flash/types"
 import { getUserByHandle, listEpisodes, listMentions } from "@/lib/x/store"
 import type { MentionRecord, PersonalEpisode, XUserRecord } from "@/lib/x/types"
@@ -10,6 +11,7 @@ export interface PersonalPageData {
   episodes: PersonalEpisode[]
   queue: MentionRecord[]
   takes: FlashJob[]
+  stack: PublicStackItem[]
 }
 
 export async function getPersonalPage(handle: string): Promise<PersonalPageData | null> {
@@ -25,7 +27,8 @@ export async function getPersonalPage(handle: string): Promise<PersonalPageData 
     .filter((job) => job.xUserId === user.xUserId && (job.template === "t1" || job.template === null))
     .filter((job) => job.status !== "skipped" && job.status !== "failed")
     .sort((a, b) => (a.receivedAt < b.receivedAt ? 1 : -1))
-  return { user, latest: episodes[0] ?? null, episodes, queue, takes }
+  const stack = publicStackItems(await stackStore().list(user.xUserId, new Date()).catch(() => []))
+  return { user, latest: episodes[0] ?? null, episodes, queue, takes, stack }
 }
 
 export function takesToday(takes: FlashJob[], now = new Date()): FlashJob[] {

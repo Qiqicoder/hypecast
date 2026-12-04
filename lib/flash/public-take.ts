@@ -1,4 +1,5 @@
 import { canonicalCoverMotif } from "@/lib/cover-art"
+import { isLens, type Lens } from "@/lib/flash/angle"
 import { takeUrl } from "@/lib/flash/templates"
 import type { FailReason } from "@/lib/flash/templates"
 import type { FlashJob, FlashStatus } from "@/lib/flash/types"
@@ -30,6 +31,12 @@ export interface PublicTake {
   cover_motif?: string
   /** Stored PNG cover served by /api/covers/:id, or null until a renderer stores one. */
   cover_image_url?: string | null
+  /** take (default) or mix. */
+  kind?: "take" | "mix"
+  /** Lens label only (designers … custom). Never the user's wording. */
+  lens?: Lens | null
+  /** Mix chapters, by line index into script.lines. */
+  chapters?: Array<{ id: string; kind: string; title: string; line_start: number }>
 }
 
 const STEPS: Record<string, { step: number; eta: string }> = {
@@ -89,6 +96,16 @@ export function toPublicTake(job: FlashJob | null): PublicTake {
   }
   if (failed && reason) payload.reason = reason
   if (terminal) payload.share_url = takeUrl(job.id)
+  payload.kind = job.cachedText.kind === "mix" ? "mix" : "take"
+  if (isLens(job.cachedText.lens)) payload.lens = job.cachedText.lens
+  if (job.cachedText.kind === "mix" && job.cachedText.chapters?.length && script && !failed) {
+    payload.chapters = job.cachedText.chapters.map((chapter) => ({
+      id: chapter.id,
+      kind: chapter.kind,
+      title: chapter.title,
+      line_start: chapter.lineStart,
+    }))
+  }
   return payload
 }
 

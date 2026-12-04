@@ -4,6 +4,7 @@ import { geminiScriptModelList, hasGeminiKey } from "@/lib/config"
 import { parseScript } from "@/lib/script/parse"
 import type { Language, Script } from "@/lib/types"
 import type { ScriptSource } from "@/lib/script/generate"
+import { lensSpokenGroup, type Lens } from "@/lib/flash/angle"
 
 const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models"
 
@@ -12,6 +13,8 @@ export async function generateFlashScript(input: {
   text: string
   language: Language
   sources?: ScriptSource[]
+  /** Lens label only. The user's angle wording is never passed to the model. */
+  lens?: Lens | null
   fetchImpl?: typeof fetch
   sleep?: (ms: number) => Promise<void>
 }): Promise<Script> {
@@ -52,7 +55,7 @@ export async function generateFlashScript(input: {
 }
 
 async function requestFlash(
-  input: { title: string; text: string; language: Language; sources?: ScriptSource[] },
+  input: { title: string; text: string; language: Language; sources?: ScriptSource[]; lens?: Lens | null },
   model: string,
   feedback: string,
   fetchImpl: typeof fetch,
@@ -75,6 +78,7 @@ async function requestFlash(
                 `${format.hosts.sisyphus.name} (ren) explains what is actually new. ${format.hosts.fern.name} (mira) tells the story and why it matters. Do not assign pro or con angles to a host.`,
                 `They introduce themselves by those names. Target ${band.targetMin} to ${band.targetMax} words, about ${band.secondsMin} to ${band.secondsMax} seconds.`,
                 feedback ? `Your previous draft failed: ${feedback}` : "",
+                lensInstruction(input.lens ?? null),
                 "Thread:",
                 input.text.slice(0, 8_000),
               ]
@@ -96,6 +100,21 @@ async function requestFlash(
   const text = payload.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("").trim()
   if (!text) throw new Error("Gemini returned an empty script.")
   return text
+}
+
+export function lensInstruction(lens: Lens | null): string {
+  if (!lens) return ""
+  const group = lensSpokenGroup(lens)
+  const cold = lens === "custom" ? "We're looking at this from this angle." : `We're looking at this for ${group}.`
+  const lines = [
+    `Lens: ${lens === "custom" ? "your angle" : lens}. Early on, one host says exactly: "${cold}"`,
+    `${podcastFormat().hosts.sisyphus.name} explains what concretely changes for ${group === "this angle" ? "people looking from this angle" : group}. ${podcastFormat().hosts.fern.name} tells a day-to-day story of ${group === "this angle" ? "people looking from this angle" : group}.`,
+    "Never quote or paraphrase a user's own angle wording. For the custom lens say only \"from this angle\" or \"your angle\".",
+  ]
+  if (lens === "markets") {
+    lines.push('Markets: discuss mechanisms only. No price predictions, no buy/sell advice, no target prices. Do not write "This is not financial advice."; it is inserted separately.')
+  }
+  return lines.join("\n")
 }
 
 function flashSystem(language: Language): string {

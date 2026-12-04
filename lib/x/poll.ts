@@ -1,4 +1,5 @@
 import { ingestFlash } from "@/lib/flash/ingest"
+import { parseMentionCommand } from "@/lib/flash/commands"
 import { hypecastPaused } from "@/lib/flash/limits"
 import { wantsStop } from "@/lib/x/ack"
 import { createXClient } from "@/lib/x/client"
@@ -71,6 +72,11 @@ async function processMention(
 /** Keeps yesterday's personal-episode queue. Flash owns every public reply. */
 async function rememberDaily(post: XPost, author: XUser | undefined, createdAt: string, now: Date): Promise<void> {
   if (!isReplyOrQuote(post)) {
+    await remember(post, author, "skipped_not_reply", createdAt)
+    return
+  }
+  // Stack commands (save / later / mix / drop) belong to the flash stack, not the personal-episode queue.
+  if (parseMentionCommand(post.text).command !== "take") {
     await remember(post, author, "skipped_not_reply", createdAt)
     return
   }

@@ -101,9 +101,11 @@ test("flash templates, one reply per path, and a crash does not double-post", as
   await drain(client, at())
   const firstReplies = client.repliesFor("5001")
   assert.equal(firstReplies.length, 2)
-  assert.match(firstReplies[0]!.text, /^On it\./)
+  // 07 §2.2 R0L variants: "take 0" is extra text, so it is read as an angle ("Your angle").
+  assert.match(firstReplies[0]!.text, /^(On it\.|Got it —|Sisyphus and Fern are taking this one for your angle)/)
   assert.equal(firstReplies[0]!.text.includes("?r=1"), false)
-  assert.match(firstReplies[1]!.text, /^Ready\. Sisyphus and Fern on this thread/)
+  // 07 §2.9 R1L-a for an angled take.
+  assert.match(firstReplies[1]!.text, /^Ready\. A take for your angle, \d+ min, every source linked:/)
   assert.match(firstReplies[1]!.text, /\?r=1/)
   assert.equal(firstReplies[0]!.text.startsWith("@"), false)
   assert.match(firstReplies[1]!.text, /Automated · built by @ziying_qi/)
@@ -150,7 +152,7 @@ test("flash templates, one reply per path, and a crash does not double-post", as
   clock.time += 1000
   client.queue(bare("5601", alice, "@HypeCastAI"))
   await pollMentions({ client, now: at() })
-  assert.match(client.repliesFor("5601")[0]!.text, /^Almost —/)
+  assert.match(client.repliesFor("5601")[0]!.text, /^Almost[. —]/)
   const bareCount = client.replies.length
   clock.time += 1000
   client.queue(bare("5602", alice, "@HypeCastAI again"))
@@ -230,7 +232,7 @@ test("flash templates, one reply per path, and a crash does not double-post", as
   const ned = user("55", "ned")
   clock.time += 1000
   client.posts.set("8306", root("8306", "Hold the reply because the daily reply cap is full."))
-  client.queue(reply("5806", ned, "8306", "@HypeCastAI later"))
+  client.queue(reply("5806", ned, "8306", "@HypeCastAI hold this"))
   await pollMentions({ client, now: at() })
   const usage = await usageFor(day)
   process.env.X_REPLY_DAILY_CAP = String(usage.replies)

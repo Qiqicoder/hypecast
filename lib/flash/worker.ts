@@ -1,16 +1,26 @@
-import { deliverAudio } from "@/lib/audio/deliver"
+import { decodeAudioToWav } from "@/lib/audio/concat"
+import { deliverAudio, planMixParts, type SpeechGroup } from "@/lib/audio/deliver"
+import { buildMixedWav } from "@/lib/audio/timeline"
+import { concatWav } from "@/lib/audio/wav"
 import { shouldMock } from "@/lib/config"
 import { podcastFormat } from "@/lib/format"
 import { audioCap, contentLanguage, pacificDay } from "@/lib/flash/limits"
 import { deliverReply, secondReplyAllowed } from "@/lib/flash/replies"
 import { generateFlashScript } from "@/lib/flash/generate"
+import {
+  applyLensToTake,
+  buildMixScript,
+  generateMixScript,
+  orderMixStories,
+  stripAngleEcho,
+} from "@/lib/flash/mix"
+import { renderReply, r0ForAngle } from "@/lib/flash/reply-templates"
+import { stackStore } from "@/lib/flash/stack"
 import { buildFlashScript } from "@/lib/flash/script"
 import { bumpUsage, claimFlash, listFlashes, saveFlash, usageFor } from "@/lib/flash/store"
 import {
   readyTakeUrl,
   takeUrl,
-  templateR0,
-  templateR1,
   templateR1Text,
   templateT4,
   type FailReason,
@@ -80,7 +90,7 @@ async function ensureAck(job: FlashJob, client: XClient, now: Date): Promise<voi
   const sent = await deliverReply({
     client,
     mentionId: job.mentionId,
-    text: templateR0(job.handle, takeUrl(job.id)),
+    text: ackTextFor(job),
     handle: job.handle,
     now,
     receivedAt: job.receivedAt,
@@ -101,6 +111,7 @@ async function ensureAck(job: FlashJob, client: XClient, now: Date): Promise<voi
 }
 
 async function readThread(job: FlashJob, client: XClient): Promise<void> {
+  if (job.cachedText.kind === "mix") return readMixStories(job, client)
   if (job.cachedText.root || job.cachedText.reason) return
   job.status = "reading"
   await saveFlash(job)
@@ -136,9 +147,27 @@ async function writeScript(job: FlashJob): Promise<void> {
   // Scripts are English only. Non-English threads were already skipped as non_english.
   const language = "en" as const
   const thread = sources.map((source) => `${source.author}: ${source.text}`).join("\n")
-  job.cachedText.script = shouldMock()
+  if (job.cachedText.kind === "mix") {
+    const stories = orderMixStories((job.cachedText.mixStories ?? []).filter((story) => !story.unreadable))
+    job.cachedText.mixStories = stories
+    let mix = buildMixScript({ handle: job.handle, stories, lens: job.cachedText.lens ?? null })
+    if (!shouldMock()) {
+      try {
+        mix = await generateMixScript({ handle: job.handle, stories, lens: job.cachedText.lens ?? null })
+      } catch (error) {
+        job.error = `Mix model script failed, used the fixed mix script: ${error instanceof Error ? error.message : "unknown"}`.slice(0, 500)
+      }
+    }
+    job.cachedText.chapters = mix.chapters
+    job.cachedText.script = stripAngleEcho(mix, [job.cachedText.angleText, ...stories.map((story) => story.angleText)])
+    await saveFlash(job)
+    return
+  }
+  let script = shouldMock()
     ? buildFlashScript({ title, sources, language })
-    : await generateFlashScript({ title, text: thread, language, sources })
+    : await generateFlashScript({ title, text: thread, language, sources, lens: job.cachedText.lens ?? null })
+  script = applyLensToTake(script, job.cachedText.lens ?? null)
+  job.cachedText.script = stripAngleEcho(script, [job.cachedText.angleText])
   await saveFlash(job)
 }
 
@@ -164,6 +193,7 @@ async function voice(job: FlashJob, now: Date): Promise<boolean> {
   await saveFlash(job)
   try {
     let spoken: Buffer
+    let lineClips: Buffer[] | null = null
     if (shouldMock()) {
       spoken = await synthesizeEpisode(job.cachedText.script, true)
     } else if (voiceStudioPrimary() && job.cachedText.voice?.provider !== "gemini") {
@@ -184,9 +214,14 @@ async function voice(job: FlashJob, now: Date): Promise<boolean> {
         await saveFlash(job)
         return false
       }
-      spoken = concatLineClips(await loadLineClips(result.state))
+      lineClips = await loadLineClips(result.state)
+      spoken = concatLineClips(lineClips)
     } else {
       spoken = await synthesizeGeminiEpisodeBudget(job.cachedText.script, podcastFormat().tts.flashMaxCalls)
+    }
+    if (job.cachedText.kind === "mix" && lineClips) {
+      const grouped = await mixWithStings(job, lineClips)
+      if (grouped) spoken = grouped
     }
     const delivered = await deliverAudio(spoken)
     await writeEpisodeAudio(job.id, delivered.audio)
@@ -208,6 +243,7 @@ async function voice(job: FlashJob, now: Date): Promise<boolean> {
 }
 
 async function markReady(job: FlashJob, client: XClient, now: Date): Promise<void> {
+  await consumeStack(job)
   job.status = "ready"
   job.template = "t1"
   job.readyAt = job.readyAt ?? now.toISOString()
@@ -234,9 +270,10 @@ async function sendReady(job: FlashJob, client: XClient, now: Date): Promise<voi
     return
   }
   const url = readyTakeUrl(job.id)
+  const nth = await takeNumber(job)
   const text = job.cachedText.transcriptOnly
     ? templateR1Text(job.handle, url)
-    : templateR1(job.handle, url, await takeNumber(job))
+    : readyTextFor(job, url, nth)
   await rememberSecond(job, client, now, text)
 }
 
@@ -340,6 +377,19 @@ function counts(job: FlashJob): boolean {
   return true
 }
 
+function readyTextFor(job: FlashJob, url: string, nth: number): string {
+  const cache = job.cachedText
+  const seconds = cache.durationSeconds ?? 0
+  const min = Math.max(1, Math.round(seconds / 60))
+  const third = nth === 3
+  if (cache.kind === "mix") {
+    const n = (cache.mixStories ?? []).filter((story) => !story.unreadable).length || 1
+    return renderReply("ready_mix", job.mentionId, { handle: job.handle, url, n, min, third })
+  }
+  if (cache.lens) return renderReply("ready_angle", job.mentionId, { handle: job.handle, url, min, lens: cache.lens, third })
+  return renderReply("ready", job.mentionId, { handle: job.handle, url, min, third })
+}
+
 function timedOut(job: FlashJob, now: Date): boolean {
   if (job.status === "ready" || job.status === "replied") return false
   return now.getTime() - Date.parse(job.receivedAt) > TEN_MINUTES
@@ -352,4 +402,109 @@ function toCached(post: XPost): CachedPost {
 function sourcesOf(job: FlashJob): Array<{ id: string; url: string; author: string; text: string }> {
   const posts = [job.cachedText.root, ...(job.cachedText.replies ?? [])].filter((post): post is CachedPost => Boolean(post))
   return posts.map((post) => ({ id: post.id, url: post.url, author: post.author, text: post.text }))
+}
+
+/** R0 text: the fixed template chosen at ingest, recomputed if the row predates it. */
+function ackTextFor(job: FlashJob): string {
+  const cache = job.cachedText
+  if (cache.kind === "mix") {
+    const n = (cache.mixStories ?? []).length
+    const id = cache.r0 ?? (cache.lens ? "mix_started_angle" : "mix_started")
+    return renderReply(id, job.mentionId, { handle: job.handle, url: takeUrl(job.id), n, lens: cache.lens ?? null })
+  }
+  const id =
+    cache.r0 ??
+    r0ForAngle(
+      cache.angleFallback
+        ? { status: "fallback" }
+        : cache.lens
+          ? { status: "lens", lens: cache.lens }
+          : { status: "none" },
+    )
+  return renderReply(id, job.mentionId, { handle: job.handle, url: takeUrl(job.id), lens: cache.lens ?? null })
+}
+
+/**
+ * Mix: read every story. An unreadable source is skipped; if none can be read the mix fails,
+ * is not counted, and only the invalid stack items are removed (04 §4.1).
+ */
+async function readMixStories(job: FlashJob, client: XClient): Promise<void> {
+  const stories = job.cachedText.mixStories ?? []
+  if (job.cachedText.root || job.cachedText.reason) return
+  job.status = "reading"
+  await saveFlash(job)
+  const invalid: string[] = []
+  for (const story of stories) {
+    const post = await client.getPost(story.postId)
+    await bumpUsage(pacificDay(new Date(job.receivedAt)), (usage) => {
+      usage.reads += 1
+    })
+    if (!post) {
+      story.unreadable = "deleted"
+    } else if (post.visibility === "protected") {
+      story.unreadable = "protected"
+    } else if (!contentLanguage(post.text)) {
+      story.unreadable = "non_english"
+    } else {
+      story.text = post.text
+      story.author = post.author?.username ?? story.author
+      story.url = postUrl(post.id)
+    }
+    if (story.unreadable && story.fromStack) invalid.push(story.postId)
+  }
+  if (invalid.length) await stackStore().removeMany(job.xUserId, invalid)
+  const readable = stories.filter((story) => !story.unreadable)
+  if (!readable.length) {
+    job.cachedText.reason = stories[0]?.unreadable ?? "failed"
+    job.cachedText.stackConsume = []
+    return
+  }
+  job.cachedText.mixStories = readable
+  job.cachedText.stackConsume = (job.cachedText.stackConsume ?? []).filter((id) => readable.some((s) => s.postId === id))
+  const first = readable[0]!
+  job.cachedText.root = { id: first.postId, text: first.text, author: first.author, url: first.url }
+  await saveFlash(job)
+}
+
+/** Clear the stack items this mix used. Only after the mix is ready. */
+async function consumeStack(job: FlashJob): Promise<void> {
+  if (job.cachedText.kind !== "mix") return
+  const ids = job.cachedText.stackConsume ?? []
+  if (!ids.length) return
+  await stackStore().removeMany(job.xUserId, ids)
+  job.cachedText.stackConsume = []
+}
+
+/**
+ * Mix with 2+ stories: put a transition sting before each story chapter after the first and
+ * before "What connects these" (06 §4.5). Needs per-line WAV clips (VoiceStudio). Returns null
+ * to keep the plain single-buffer mix.
+ */
+async function mixWithStings(job: FlashJob, clips: Buffer[]): Promise<Buffer | null> {
+  const chapters = job.cachedText.chapters ?? []
+  const stories = chapters.filter((chapter) => chapter.kind === "story")
+  if (stories.length < 2 || clips.length !== (job.cachedText.script?.lines.length ?? -1)) return null
+  const boundaries = new Set(
+    chapters.filter((chapter) => chapter.kind === "connect" || (chapter.kind === "story" && chapter.lineStart > 0)).map((c) => c.lineStart),
+  )
+  const groups: SpeechGroup[] = []
+  let current: Buffer[] = []
+  let start = 0
+  clips.forEach((clip, index) => {
+    if (index > 0 && boundaries.has(index)) {
+      groups.push({ audio: concatWav(current), lineStart: start, lineEnd: index, stingBefore: groups.length > 0 })
+      current = []
+      start = index
+    }
+    current.push(clip)
+  })
+  if (current.length) groups.push({ audio: concatWav(current), lineStart: start, lineEnd: clips.length, stingBefore: groups.length > 0 })
+  const wavs: Buffer[] = []
+  for (const group of groups) {
+    const wav = await decodeAudioToWav(group.audio)
+    if (!wav) return null
+    wavs.push(wav)
+  }
+  const parts = await planMixParts(groups.map((group, index) => ({ ...group, audio: wavs[index]! })))
+  return parts ? buildMixedWav(parts) : null
 }

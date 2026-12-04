@@ -12,7 +12,19 @@ export type FlashStatus =
   | "failed"
   | "skipped"
 
-export type FlashTemplate = "t1" | "t2" | "t3" | "t4" | "d1" | "s1"
+export type FlashTemplate =
+  | "t1"
+  | "t2"
+  | "t3"
+  | "t4"
+  | "d1"
+  | "s1"
+  // Stack commands (one reply, never a take): saved, already saved, stack full, empty-stack mix, drop.
+  | "sv"
+  | "as"
+  | "sf"
+  | "mxe"
+  | "dr"
 
 export interface CachedPost {
   id: string
@@ -37,6 +49,22 @@ export interface FlashCache {
   suppressReady?: boolean
   /** Line-by-line VoiceStudio progress (pipeline internal). */
   voice?: import("@/lib/tts/line-voice").VoiceBuildState
+  /** take (default) or mix. specs/04 §4, 2026-12-04. */
+  kind?: "take" | "mix"
+  /** Public lens label. Never the user's wording. */
+  lens?: import("@/lib/flash/angle").Lens | null
+  /** The angle text was unclear/off-topic/unsafe, so a general take was made. */
+  angleFallback?: boolean
+  /** Internal script input only. Never returned by public APIs. */
+  angleText?: string | null
+  /** Which fixed R0 template was sent for this job. */
+  r0?: import("@/lib/flash/reply-templates").ReplyTemplateId
+  /** Mix only: the stories in this episode. */
+  mixStories?: import("@/lib/flash/mix").MixStory[]
+  /** Mix only: chapter marks by line index. */
+  chapters?: import("@/lib/flash/mix").MixChapter[]
+  /** Mix only: stack post ids to clear once the mix succeeds. */
+  stackConsume?: string[]
 }
 
 export interface FlashJob {

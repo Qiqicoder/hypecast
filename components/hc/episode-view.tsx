@@ -5,6 +5,7 @@ import { AnimatePresence, LayoutGroup, animate, motion, useMotionValue, useReduc
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { usePlayer, type Track } from "@/components/hc/audio-dock"
 import { EpisodeCover } from "@/components/hc/episode-cover"
+import { LensChip } from "@/components/hc/lens-chip"
 import { formatTime, type EpisodeData, type EpisodeLine } from "@/components/hc/episode-data"
 import { PlayButton, SkipButton } from "@/components/hc/play-button"
 import { sourceLabel } from "@/components/hc/source-label"
@@ -175,7 +176,7 @@ export function EpisodeView({
             title={episode.coverTitle}
             theme={episode.theme}
             art={episode.art}
-            label={episode.kind === "take" ? "HYPECAST TAKE" : "HYPECAST DAILY"}
+            label={episode.kind === "take" ? "HYPECAST TAKE" : episode.kind === "mix" ? "HYPECAST MIX" : "HYPECAST DAILY"}
           />
         </TiltCover>
 
@@ -188,7 +189,10 @@ export function EpisodeView({
           >
             {splitLast(episode.title)}
           </motion.h1>
-          <p className="mt-3 text-[14px] font-medium text-cobalt">{episode.eyebrow}</p>
+          <p className="mt-3 flex flex-wrap items-center justify-center gap-2 text-[14px] font-medium text-cobalt md:justify-start">
+            <span>{episode.eyebrow}</span>
+            <LensChip lens={episode.lens ?? null} />
+          </p>
           {episode.dek ? <p className="mx-auto mt-4 hidden max-w-[46ch] text-[16px] leading-relaxed text-ink/70 md:mx-0 md:block">{episode.dek}</p> : null}
 
           <div ref={playerRef} className="mt-6 md:mt-8" data-audio-src={episode.audioUrl ?? undefined}>

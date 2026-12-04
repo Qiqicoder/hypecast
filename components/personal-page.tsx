@@ -1,5 +1,7 @@
 import React from "react"
 import { hostColor, hostName } from "@/components/hosts"
+import { LensChip } from "@/components/hc/lens-chip"
+import { StackSection } from "@/components/hc/stack-section"
 import { flashesPerDay } from "@/lib/flash/limits"
 import { takesToday, type PersonalPageData } from "@/lib/x/page-data"
 import { postLink } from "@/lib/x/page-data"
@@ -45,6 +47,13 @@ export function PersonalPageView({
         <p className="mt-8 rounded-2xl border border-dashed border-border px-5 py-8 text-sm text-muted-foreground">
           {focusDate ? `No episode on ${focusDate}.` : "The first episode has not been built yet."}
         </p>
+      )}
+
+      {!focusDate && (
+        <StackSection
+          items={data.stack ?? []}
+          limitReached={takesToday(data.takes ?? []).length >= flashesPerDay()}
+        />
       )}
 
       {!focusDate && <Takes data={data} />}
@@ -119,9 +128,17 @@ function TakeList({ takes }: { takes: PersonalPageData["takes"] }) {
     <ul className="mt-3 space-y-2">
       {takes.map((take) => (
         <li key={take.id} className="rounded-xl bg-card px-4 py-3 text-sm ring-1 ring-foreground/10">
-          <a className="underline decoration-border underline-offset-4" href={`/e/${take.id}`}>
-            {take.cachedText.script?.title ?? "Take"}
-          </a>
+          <span className="flex flex-wrap items-center gap-2">
+            <a className="underline decoration-border underline-offset-4" href={`/e/${take.id}`}>
+              {take.cachedText.script?.title ?? "Take"}
+            </a>
+            {take.cachedText.kind === "mix" ? (
+              <span className="rounded-full border border-border px-2 py-0.5 text-[11px] uppercase tracking-wide text-muted-foreground">
+                Mix
+              </span>
+            ) : null}
+            <LensChip lens={take.cachedText.lens ?? null} />
+          </span>
           <span className="mt-1 block text-xs text-muted-foreground">
             {take.cachedText.transcriptOnly ? "Audio unavailable" : take.status === "replied" || take.status === "ready" ? "Ready" : "In progress"}
           </span>

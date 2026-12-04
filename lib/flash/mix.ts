@@ -1,0 +1,476 @@
+/**
+ * Mix episodes: story selection, ordering, script shape and checks
+ * (specs/04 §4.1 "mix", specs/06 §4.4, §4.5, §7.3, §8, 2026-12-04).
+ */
+import type { StackItem } from "@/lib/flash/stack"
+import { geminiScriptModelList, hasGeminiKey } from "@/lib/config"
+import { podcastFormat } from "@/lib/format"
+import type { Script, ScriptLine, Speaker } from "@/lib/types"
+import { BRIDGE_LINES, bridgeSpeaker, bridgeTypeOf, chooseBridge, isBridgeLine, lensBridgeLine, type BridgeType } from "@/lib/flash/bridges"
+import { lensReplyLabel, lensSpokenGroup, NOT_FINANCIAL_ADVICE, type Lens } from "@/lib/flash/angle"
+
+export interface MixStory {
+  postId: string
+  url: string
+  author: string
+  text: string
+  /** Lens saved with this item (used when the mix has no whole-episode lens). */
+  lens: Lens | null
+  /** Internal only. */
+  angleText: string | null
+  fromStack: boolean
+  /** Set when the source post could not be read. */
+  unreadable?: "deleted" | "protected" | "non_english"
+}
+
+export interface MixChapter {
+  id: string
+  kind: "intro" | "story" | "connect" | "outro"
+  title: string
+  lineStart: number
+}
+
+export interface MixBridge {
+  /** Index of the bridge line in script.lines. */
+  lineIndex: number
+  bridge_type: BridgeType
+  bridge_line: string
+  bridge_speaker: Speaker
+}
+
+export const MIX_CTA = "Reply @HypeCastAI under any thread."
+export const MIX_SAVE_CTA = "Reply save to start a new stack."
+
+/** Word bands per story count (06 §4.4), at ~155 wpm. */
+export const MIX_WORD_BANDS: Record<number, { min: number; max: number; targetMin: number; targetMax: number }> = {
+  1: { min: 170, max: 400, targetMin: 200, targetMax: 340 },
+  2: { min: 650, max: 1000, targetMin: 750, targetMax: 950 },
+  3: { min: 950, max: 1350, targetMin: 1050, targetMax: 1250 },
+  4: { min: 1100, max: 1600, targetMin: 1200, targetMax: 1500 },
+  5: { min: 1100, max: 1600, targetMin: 1200, targetMax: 1500 },
+}
+
+export function mixStoriesFromStack(items: StackItem[]): MixStory[] {
+  return items.map((item) => ({
+    postId: item.postId,
+    url: item.url,
+    author: item.author,
+    text: item.excerpt,
+    lens: item.lens,
+    angleText: item.angleText,
+    fromStack: true,
+  }))
+}
+
+/**
+ * 04 §4.1: a mix under a parent post that is not in the stack includes it when there is room (< 5).
+ * An empty stack never picks up the parent.
+ */
+export function includeParentInMix(stack: MixStory[], parent: MixStory | null): MixStory[] {
+  if (!stack.length || !parent) return stack
+  if (stack.some((story) => story.postId === parent.postId)) return stack
+  if (stack.length >= 5) return stack
+  return [...stack, { ...parent, fromStack: false }]
+}
+
+const DEBATE = /\b(but|however|critics?|backlash|controvers\w*|debate|argu\w*|concerns?|risks?|fails?|versus|vs\.?|against|pushback|skeptic\w*|hype|overrated|wrong)\b/gi
+const JARGON = /\b(api|sdk|cuda|kernel|latency|throughput|quantiz\w*|inference|token\w*|weights|benchmark\w*|fine-?tun\w*|rl|moe|gpu|tpu|parameter\w*)\b/gi
+
+/** Higher = more debatable / harder to follow. Used only to order; never shown. */
+export function debateScore(text: string): number {
+  const debate = (text.match(DEBATE) ?? []).length
+  const jargon = (text.match(JARGON) ?? []).length
+  const words = text.split(/\s+/).filter(Boolean).length
+  return debate * 2 + jargon + Math.min(3, Math.floor(words / 60))
+}
+
+/** Most accessible first, most debatable last. Stable for ties (keeps saved order among equals). */
+export function orderMixStories<T extends { text: string }>(stories: T[]): T[] {
+  return stories
+    .map((story, index) => ({ story, index, score: debateScore(story.text) }))
+    .sort((a, b) => a.score - b.score || a.index - b.index)
+    .map((entry) => entry.story)
+}
+
+export function numberWord(n: number): string {
+  return ["zero", "one", "two", "three", "four", "five"][n] ?? String(n)
+}
+
+function lensColdOpen(lens: Lens): string {
+  return lens === "custom" ? "This mix is from this angle." : `This mix is for ${lensSpokenGroup(lens)}.`
+}
+
+function takeLensColdOpen(lens: Lens): string {
+  return lens === "custom" ? "We're looking at this from this angle." : `We're looking at this for ${lensSpokenGroup(lens)}.`
+}
+
+export interface MixScript extends Script {
+  chapters: MixChapter[]
+  bridges: MixBridge[]
+}
+
+/**
+ * Deterministic mix script (mock mode and fallback shape). Follows 06 §7.3:
+ * intro → story segments (bridge at the end of every segment but the last) → What connects these → outro.
+ * One story uses the single-take shape: no bridges, no "What connects these".
+ */
+export function buildMixScript(input: {
+  handle: string
+  stories: MixStory[]
+  lens: Lens | null
+}): MixScript {
+  const stories = orderMixStories(input.stories)
+  const n = stories.length
+  const lens = input.lens
+  const lines: ScriptLine[] = []
+  const chapters: MixChapter[] = []
+  const bridges: MixBridge[] = []
+  const src = (story: MixStory) => ({ sourcePostId: story.postId, sourceUrl: story.url })
+
+  chapters.push({ id: "intro", kind: "intro", title: "Intro", lineStart: 0 })
+  lines.push({ speaker: "ren", text: "Hey, I'm Sisyphus." })
+  if (n === 1) {
+    lines.push({ speaker: "mira", text: `And I'm Fern. @${input.handle} saved this story for a mix.` })
+  } else {
+    lines.push({ speaker: "mira", text: `And I'm Fern. @${input.handle} asked us to mix ${numberWord(n)} saved stories.` })
+  }
+  if (lens) lines.push({ speaker: "mira", text: n === 1 ? takeLensColdOpen(lens) : lensColdOpen(lens) })
+  if (n > 1) lines.push({ speaker: "ren", text: "We'll start with the one that's easiest to see in a day's work." })
+
+  stories.forEach((story, index) => {
+    chapters.push({ id: `story-${index + 1}`, kind: "story", title: storyTitle(story, index), lineStart: lines.length })
+    const segmentLens = lens ?? story.lens
+    lines.push({ speaker: "mira", text: `So the story goes like this. ${storySummary(story)}`, ...src(story) })
+    lines.push({ speaker: "ren", text: `What's actually new is the part the post itself shows, not the headline around it.`, ...src(story) })
+    if (segmentLens) {
+      lines.push({
+        speaker: "ren",
+        text: `For ${lensSpokenGroup(segmentLens)}, that concretely changes which step they check first and who signs off on it.`,
+      })
+      lines.push({
+        speaker: "mira",
+        text: `In ${possessive(lensSpokenGroup(segmentLens))} day-to-day, it looks like one more thing to verify before it reaches anyone else.`,
+      })
+    } else {
+      lines.push({ speaker: "mira", text: "Here's why this matters. A careful team can test the claim on its own work before anyone depends on it." })
+    }
+    lines.push({ speaker: "ren", text: "The open question is what happens when the easy case is the only case anyone tried." })
+    lines.push({ speaker: "mira", text: "So who checks the result, and what would change their mind?" })
+    // Alternate which host closes a segment so consecutive bridges alternate hosts (06 §4.5).
+    lines.push({
+      speaker: index % 2 === 0 ? "ren" : "mira",
+      text: "A second look from someone who did not build it, and a limit the author is willing to name.",
+    })
+    const last = index === stories.length - 1
+    if (!last && n > 1) {
+      const next = stories[index + 1]!
+      const bridge = chooseBridge({
+        previousText: story.text,
+        nextText: next.text,
+        lastSpeakerOfSegment: lines[lines.length - 1]!.speaker,
+        lens,
+        index,
+      })
+      lines.push({ speaker: bridge.bridge_speaker, text: bridge.bridge_line })
+      bridges.push({ lineIndex: lines.length - 1, ...bridge })
+    }
+  })
+
+  if (n > 1) {
+    chapters.push({ id: "connect", kind: "connect", title: "What connects these", lineStart: lines.length })
+    lines.push({
+      speaker: "mira",
+      text: lens
+        ? `So what's the thread ${lens === "custom" ? "from this angle" : `for ${lensSpokenGroup(lens)}`} through these ${numberWord(n)}?`
+        : "So what's the thread through these stories?",
+    })
+    lines.push({
+      speaker: "ren",
+      text: "Each one asks who checks the claim before it becomes a default. Where they don't share a line, it's fair to say so.",
+    })
+    lines.push({ speaker: "mira", text: "And that question travels well from one story to the next." })
+  }
+
+  chapters.push({ id: "outro", kind: "outro", title: "Outro", lineStart: lines.length })
+  lines.push({ speaker: "mira", text: n === 1 ? "That's the mix, one story at a time." : "That's the mix." })
+  if (lens === "markets" || (!lens && stories.some((story) => story.lens === "markets"))) {
+    lines.push({ speaker: "ren", text: NOT_FINANCIAL_ADVICE })
+  }
+  lines.push({ speaker: "ren", text: `${MIX_CTA} ${MIX_SAVE_CTA}` })
+
+  return {
+    title: n === 1 ? storyTitle(stories[0]!, 0) : `${n} saved stories, one mix`,
+    language: "en",
+    lines,
+    chapters,
+    bridges,
+  }
+}
+
+function possessive(group: string): string {
+  if (group === "this angle") return "this angle's"
+  return group.endsWith("s") ? `${group}'` : `${group}'s`
+}
+
+export function storyTitle(story: MixStory, index: number): string {
+  const clean = story.text.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim()
+  if (!clean) return `Story ${index + 1}`
+  const words = clean.split(" ")
+  let title = ""
+  for (const word of words) {
+    if ((title + " " + word).trim().length > 48) break
+    title = `${title} ${word}`.trim()
+  }
+  return title || `Story ${index + 1}`
+}
+
+function storySummary(story: MixStory): string {
+  const clean = story.text.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim()
+  if (!clean) return `A post from @${story.author}.`
+  const sentence = clean.split(/(?<=[.!?])\s/)[0] ?? clean
+  return sentence.length > 180 ? `${sentence.slice(0, 177).trimEnd()}…` : sentence
+}
+
+/** Lens rules for the single-take script: cold open names the label; NFA once for markets. */
+export function applyLensToTake(script: Script, lens: Lens | null): Script {
+  if (!lens) return script
+  const lines = script.lines.map((line) => ({ ...line }))
+  const cold = takeLensColdOpen(lens)
+  if (!lines.some((line) => line.text.includes(cold))) {
+    const insertAt = Math.min(2, lines.length)
+    lines.splice(insertAt, 0, { speaker: "mira", text: cold })
+  }
+  if (lens === "markets") ensureNfaOnce(lines)
+  return { ...script, lines }
+}
+
+export function ensureNfaOnce(lines: ScriptLine[]): void {
+  const hits = lines.filter((line) => line.text.includes(NOT_FINANCIAL_ADVICE))
+  if (hits.length === 0) {
+    const ctaIndex = lines.findIndex((line) => line.text.includes(MIX_CTA))
+    const at = ctaIndex >= 0 ? ctaIndex : lines.length
+    lines.splice(at, 0, { speaker: "ren", text: NOT_FINANCIAL_ADVICE })
+    return
+  }
+  let seen = false
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const line = lines[index]!
+    if (!line.text.includes(NOT_FINANCIAL_ADVICE)) continue
+    if (!seen) {
+      seen = true
+      continue
+    }
+    line.text = line.text.replace(NOT_FINANCIAL_ADVICE, "").replace(/\s+/g, " ").trim()
+    if (!line.text) lines.splice(index, 1)
+  }
+}
+
+/** Remove any verbatim copy of the user's angle wording from spoken lines. */
+export function stripAngleEcho(script: Script, angleTexts: Array<string | null | undefined>): Script {
+  const needles = angleTexts
+    .map((text) => (text ?? "").trim())
+    .filter((text) => text.length >= 4)
+    .map((text) => text.toLowerCase())
+  if (!needles.length) return script
+  const lines = script.lines
+    .map((line) => {
+      let text = line.text
+      for (const needle of needles) {
+        const at = text.toLowerCase().indexOf(needle)
+        if (at >= 0) text = `${text.slice(0, at)}${text.slice(at + needle.length)}`.replace(/\s{2,}/g, " ").trim()
+      }
+      return { ...line, text }
+    })
+    .filter((line) => line.text.length > 0)
+  return { ...script, lines }
+}
+
+export interface MixCheck {
+  ok: boolean
+  problems: string[]
+}
+
+const PRICE_CALL = /\$\s?\d|\b(buy|sell|short|price target|target price|will (rise|fall|go up|go down)|going to (the moon|zero))\b/i
+
+/** Post-generation checks from 06 §8 for a mix. */
+export function checkMixScript(input: {
+  script: Script
+  chapters: MixChapter[]
+  storyCount: number
+  lens: Lens | null
+  angleTexts?: Array<string | null | undefined>
+}): MixCheck {
+  const problems: string[] = []
+  const lines = input.script.lines
+  const speakers = new Set(lines.map((line) => line.speaker))
+  if (!speakers.has("mira") || !speakers.has("ren")) problems.push("Both hosts must speak.")
+  const fern = lines.filter((line) => line.speaker === "mira").length
+  const ratio = fern / Math.max(1, lines.length)
+  if (ratio < 0.35 || ratio > 0.65) problems.push("Host balance outside 40/60.")
+  const storyChapters = input.chapters.filter((chapter) => chapter.kind === "story")
+  if (storyChapters.length !== input.storyCount) {
+    problems.push(`Expected ${input.storyCount} story chapters, found ${storyChapters.length}.`)
+  }
+  for (const chapter of storyChapters) {
+    const end = nextChapterStart(input.chapters, chapter, lines.length)
+    const hasSource = lines.slice(chapter.lineStart, end).some((line) => line.sourceUrl)
+    if (!hasSource) problems.push(`Story chapter ${chapter.id} has no source.`)
+  }
+  if (input.storyCount > 1) {
+    for (let index = 0; index < storyChapters.length; index += 1) {
+      const chapter = storyChapters[index]!
+      const end = nextChapterStart(input.chapters, chapter, lines.length)
+      const lastLine = lines[end - 1]
+      const isLastStory = index === storyChapters.length - 1
+      if (isLastStory && lastLine && isBridgeLine(lastLine.text, input.lens) && end === lines.length) {
+        problems.push("The last story must not end with a bridge.")
+      }
+      if (!isLastStory && !(lastLine && isBridgeLine(lastLine.text, input.lens))) {
+        problems.push(`Story ${index + 1} does not end with a fixed bridge.`)
+      }
+    }
+  }
+  const nfa = lines.filter((line) => line.text.includes(NOT_FINANCIAL_ADVICE)).length
+  if (input.lens === "markets" && nfa !== 1) problems.push(`Markets episodes need exactly one NFA line (found ${nfa}).`)
+  if (input.lens === "markets" && lines.some((line) => PRICE_CALL.test(line.text))) problems.push("Markets episode has a price call.")
+  for (const angle of input.angleTexts ?? []) {
+    const needle = (angle ?? "").trim().toLowerCase()
+    if (needle.length >= 4 && lines.some((line) => line.text.toLowerCase().includes(needle))) {
+      problems.push("A spoken line echoes the user's angle wording.")
+    }
+  }
+  return { ok: problems.length === 0, problems }
+}
+
+function nextChapterStart(chapters: MixChapter[], chapter: MixChapter, total: number): number {
+  const index = chapters.indexOf(chapter)
+  return chapters[index + 1]?.lineStart ?? total
+}
+
+export { bridgeSpeaker }
+
+/* ---------------- model-written mix (live) ---------------- */
+
+const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models"
+
+function mixSystem(storyCount: number, lens: Lens | null): string {
+  const format = podcastFormat()
+  const band = MIX_WORD_BANDS[Math.min(5, Math.max(1, storyCount))]!
+  const group = lens ? lensSpokenGroup(lens) : null
+  return `You write one HypeCast mix episode: Sisyphus and Fern discuss ${storyCount} saved ${storyCount === 1 ? "story" : "stories"} in English.
+- "ren" is ${format.hosts.sisyphus.name}: explains the technology and what is actually new, calm and measured.${group ? ` With a lens, explain what concretely changes for ${group}.` : ""}
+- "mira" is ${format.hosts.fern.name}: tells the story and why it matters, unhurried, asks one clarifying question.${group ? ` With a lens, tell a day-to-day story of ${group}.` : ""}
+Do not use old host names, do not write them as pro/con sides, and do not describe either host with he or she.
+Structure (06 §7.3): intro (Sisyphus: "Hey, I'm Sisyphus." / Fern introduces the mix and says how many stories${lens ? `; Fern then says exactly: "${lensColdOpen(lens)}"` : ""}) → one segment per story in the given order (most accessible first, most debatable last) →${storyCount > 1 ? ` "What connects these" (one shared tension, or say honestly there is none) →` : ""} outro.
+${
+  storyCount > 1
+    ? `Every story segment except the last ends with ONE bridge line chosen from this fixed table, matching the relation to the next story. Do not invent bridges. The bridge is spoken by the host who did NOT say the last line of that segment.
+same_theme: ${BRIDGE_LINES.same_theme.map((l) => `"${lensBridgeLine("same_theme", l, lens)}"`).join(" / ")}
+contrast: ${BRIDGE_LINES.contrast.map((l) => `"${lensBridgeLine("contrast", l, lens)}"`).join(" / ")}
+cause_effect: ${BRIDGE_LINES.cause_effect.map((l) => `"${lensBridgeLine("cause_effect", l, lens)}"`).join(" / ")}
+unrelated: ${BRIDGE_LINES.unrelated.map((l) => `"${l}"`).join(" / ")}
+Do not add a bridge after the last story.`
+    : "One story: no bridges and no What connects these."
+}
+Length: ${band.targetMin} to ${band.targetMax} spoken words (stay between ${band.min} and ${band.max}).
+Sources: each factual line cites that story's own URL in "sourceUrl". Never borrow another story's evidence. Do not invent numbers or quotes.
+Never quote a user's angle wording.${lens === "custom" ? ' Refer to the lens only as "from this angle" or "your angle".' : ""}
+${lens === "markets" ? 'Markets: mechanisms only. No price predictions, buy/sell advice or target prices. Do not write "This is not financial advice."; it is added separately.' : ""}
+The outro ends with exactly: "${MIX_CTA} ${MIX_SAVE_CTA}"
+Return JSON: {"title": string, "cover_hook": string, "cover_motif": string, "lines": [{"speaker": "mira"|"ren", "text": string, "chapter": "intro"|"story-1"…|"connect"|"outro", "sourceUrl"?: string}]}.`
+}
+
+export async function generateMixScript(input: {
+  handle: string
+  stories: MixStory[]
+  lens: Lens | null
+  fetchImpl?: typeof fetch
+}): Promise<MixScript> {
+  if (!hasGeminiKey() && !input.fetchImpl) throw new Error("GEMINI_API_KEY is not set.")
+  const fetchImpl = input.fetchImpl ?? fetch
+  const stories = orderMixStories(input.stories)
+  const storyPayload = stories.map((story, index) => ({
+    chapter: `story-${index + 1}`,
+    url: story.url,
+    author: story.author,
+    text: story.text.slice(0, 2_000),
+    segment_lens: input.lens ? undefined : story.lens ?? undefined,
+  }))
+  let lastError = "Mix script failed."
+  for (const model of geminiScriptModelList()) {
+    try {
+      const response = await fetchImpl(`${GEMINI_ENDPOINT}/${model}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY ?? "" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: mixSystem(stories.length, input.lens) }] },
+          contents: [
+            {
+              role: "user",
+              parts: [
+                {
+                  text: `Requested by @${input.handle}. Lens label: ${input.lens ? lensReplyLabel(input.lens) : "none"}.\nStories in order:\n${JSON.stringify(storyPayload, null, 1)}`,
+                },
+              ],
+            },
+          ],
+          generationConfig: { temperature: 0.7, responseMimeType: "application/json" },
+        }),
+        signal: AbortSignal.timeout(60_000),
+      })
+      if (!response.ok) throw new Error(`Gemini mix request failed (${response.status}).`)
+      const payload = (await response.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
+      const raw = payload.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("").trim() ?? ""
+      const mix = parseMixResponse(raw, stories, input.lens)
+      const check = checkMixScript({
+        script: mix,
+        chapters: mix.chapters,
+        storyCount: stories.length,
+        lens: input.lens,
+        angleTexts: input.stories.map((story) => story.angleText),
+      })
+      if (!check.ok) throw new Error(`Mix script check failed: ${check.problems.join("; ")}`)
+      return mix
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : "Mix script failed."
+    }
+  }
+  throw new Error(lastError)
+}
+
+function parseMixResponse(raw: string, stories: MixStory[], lens: Lens | null): MixScript {
+  const cleaned = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "")
+  const data = JSON.parse(cleaned) as Record<string, unknown>
+  const linesRaw = Array.isArray(data.lines) ? (data.lines as Array<Record<string, unknown>>) : []
+  const lines: ScriptLine[] = []
+  const chapterOf: string[] = []
+  for (const entry of linesRaw) {
+    const speakerRaw = String(entry.speaker ?? "").toLowerCase()
+    const speaker: Speaker | null = ["mira", "fern"].includes(speakerRaw) ? "mira" : ["ren", "sisyphus"].includes(speakerRaw) ? "ren" : null
+    const text = typeof entry.text === "string" ? entry.text.trim() : ""
+    if (!speaker || !text || /^\[music/i.test(text)) continue
+    const sourceUrl = typeof entry.sourceUrl === "string" && stories.some((s) => s.url === entry.sourceUrl) ? entry.sourceUrl : ""
+    const story = stories.find((s) => s.url === sourceUrl)
+    lines.push({ speaker, text, ...(sourceUrl ? { sourceUrl, ...(story ? { sourcePostId: story.postId } : {}) } : {}) })
+    chapterOf.push(typeof entry.chapter === "string" ? entry.chapter.trim() : "")
+  }
+  const chapters: MixChapter[] = []
+  const order = ["intro", ...stories.map((_, i) => `story-${i + 1}`), ...(stories.length > 1 ? ["connect"] : []), "outro"]
+  for (const id of order) {
+    const lineStart = chapterOf.findIndex((chapter) => chapter === id)
+    if (lineStart < 0) continue
+    const kind: MixChapter["kind"] = id === "intro" ? "intro" : id === "connect" ? "connect" : id === "outro" ? "outro" : "story"
+    const storyIndex = kind === "story" ? Number(id.split("-")[1]) - 1 : -1
+    const title = kind === "intro" ? "Intro" : kind === "connect" ? "What connects these" : kind === "outro" ? "Outro" : storyTitle(stories[storyIndex]!, storyIndex)
+    chapters.push({ id, kind, title, lineStart })
+  }
+  chapters.sort((a, b) => a.lineStart - b.lineStart)
+  if (lens === "markets" || (!lens && stories.some((story) => story.lens === "markets"))) ensureNfaOnce(lines)
+  const bridges: MixBridge[] = []
+  lines.forEach((line, index) => {
+    const type = bridgeTypeOf(line.text, lens)
+    if (type) bridges.push({ lineIndex: index, bridge_type: type, bridge_line: line.text, bridge_speaker: line.speaker })
+  })
+  const title = typeof data.title === "string" && data.title.trim() ? data.title.trim() : `${stories.length} saved stories, one mix`
+  return { title, language: "en", lines, chapters, bridges }
+}

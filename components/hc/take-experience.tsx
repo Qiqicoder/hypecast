@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react"
 import { takeToEpisode } from "@/components/hc/build-episode"
 import { EpisodeView } from "@/components/hc/episode-view"
 import { BreathingShapes, TypingCat } from "@/components/hc/typing-cat"
+import { LensChip } from "@/components/hc/lens-chip"
 import type { PublicTake } from "@/lib/flash/public-take"
 
 const READY = new Set(["ready", "replied"])
@@ -159,9 +160,18 @@ export function TakeWaiting({ data, waited }: { data: PublicTake; waited: number
               ) : null}
             </div>
             <p className="mt-3 text-[12px] text-muted-foreground">
-              {data.handle ? <span className="text-ink/70">@{data.handle}&apos;s take · </span> : null}
+              {data.handle ? (
+                <span className="text-ink/70">
+                  @{data.handle}&apos;s {data.kind === "mix" ? "mix" : "take"} ·{" "}
+                </span>
+              ) : null}
               {data.eta_label ?? "Usually ready in about 2 minutes."} We&apos;ll reply on X when it&apos;s ready.
             </p>
+            {data.lens ? (
+              <p className="mt-3">
+                <LensChip lens={data.lens} />
+              </p>
+            ) : null}
           </>
         )}
       </div>

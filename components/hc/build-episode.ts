@@ -73,11 +73,17 @@ export function takeToEpisode(take: PublicTake, coverImageId: string | null = nu
   const id = take.id ?? "take"
   const rawTitle = take.title || take.script?.title || `@${take.handle}'s take`
   const title = headline(rawTitle, take.cover_hook)
-  const raw = (take.script?.lines ?? []).map((line) => ({
+  const marks = take.kind === "mix" ? [...(take.chapters ?? [])].sort((a, b) => a.line_start - b.line_start) : []
+  const chapterFor = (index: number): string | null => {
+    let id: string | null = null
+    for (const mark of marks) if (mark.line_start <= index) id = mark.id
+    return id
+  }
+  const raw = (take.script?.lines ?? []).map((line, index) => ({
     speaker: line.speaker,
     text: line.text,
     sources: line.source_url ? [line.source_url] : [],
-    chapterId: null,
+    chapterId: chapterFor(index),
   }))
   const duration = take.duration_seconds ?? 0
   const timed = timeLines(raw, duration, null)
@@ -86,8 +92,9 @@ export function takeToEpisode(take: PublicTake, coverImageId: string | null = nu
   for (const line of raw) for (const url of line.sources) if (!sources.some((s) => s.url === url)) sources.push({ url, label: sourceLabel(url), chapter: null })
   return {
     id,
-    kind: "take",
-    eyebrow: `Take for @${take.handle ?? "you"}`,
+    kind: take.kind === "mix" ? "mix" : "take",
+    lens: take.lens ?? null,
+    eyebrow: `${take.kind === "mix" ? "Mix" : "Take"} for @${take.handle ?? "you"}`,
     title,
     dek: same(title, rawTitle) ? "" : rawTitle,
     coverTitle: title,
@@ -97,7 +104,11 @@ export function takeToEpisode(take: PublicTake, coverImageId: string | null = nu
     audioUrl: take.audio_url ?? null,
     transcriptOnly: Boolean(take.transcript_only),
     duration,
-    chapters: [],
+    chapters: marks.map((mark) => ({
+      id: mark.id,
+      title: mark.title,
+      start: timed.lines.find((line) => line.chapterId === mark.id)?.start ?? null,
+    })),
     lines: timed.lines,
     segments: timed.segments,
     sources,

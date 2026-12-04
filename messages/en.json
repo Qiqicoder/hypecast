@@ -1,0 +1,19 @@
+{
+  "ep.kicker.take": "Take for @{handle}",
+  "ep.kicker.mix": "Mix for @{handle}",
+  "ep.lens.designers": "For designers",
+  "ep.lens.founders": "For founders",
+  "ep.lens.engineers": "For engineers",
+  "ep.lens.markets": "For markets",
+  "ep.lens.students": "For students",
+  "ep.lens.custom": "Your angle",
+  "ep.lens.nfa": "This is not financial advice.",
+  "user.stack": "Stack · {n}/5",
+  "user.stack_empty": "No saved stories yet. Reply 'save' or 'later' under a post to add it — it doesn't use a take.",
+  "user.mix_now": "Mix now",
+  "user.mix_now_hint": "Reply @HypeCastAI mix under any post to compile your stack.",
+  "user.mix_now_disabled": "Save at least one story first.",
+  "user.mix_now_limit": "You've used today's 3 takes. Your stack stays; mix after midnight PT.",
+  "user.remove": "Remove",
+  "user.remove_hint": "Reply @HypeCastAI drop under that saved post to remove it."
+}

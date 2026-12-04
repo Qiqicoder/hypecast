@@ -26,7 +26,9 @@ export interface Segment {
 
 export interface EpisodeData {
   id: string
-  kind: "daily" | "take"
+  kind: "daily" | "take" | "mix"
+  /** Lens label for /e (specs/04 §2 LensChip). */
+  lens?: import("@/lib/flash/angle").Lens | null
   eyebrow: string
   title: string
   dek: string
