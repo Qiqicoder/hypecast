@@ -1,13 +1,16 @@
 import { generateDailyScript, validateDraft, type DailyScript } from "@/lib/daily/generate"
-import { dailySubtitle, selectStories } from "@/lib/daily/script"
-import { claimDaily, dailyVoicesUsed, getDaily, getDailyByDate, saveDaily } from "@/lib/daily/store"
+import { coverSvg } from "@/lib/daily/cover"
+import { dailyLang, dailySubtitle, selectStories } from "@/lib/daily/script"
+import { claimDaily, dailyVoicesUsed, getDaily, getDailyByDate, getDailyBySlug, saveDaily } from "@/lib/daily/store"
 import type { DailyEpisode, DailyStory, DailyStoryInput } from "@/lib/daily/types"
 import { dailyAudioCap, hypecastPaused, pacificDay } from "@/lib/flash/limits"
 import { shouldMock } from "@/lib/config"
+import { deliverAudio, mixSpeechSegments } from "@/lib/audio/deliver"
 import { safeAudioVersion, writeVersionedEpisodeAudio } from "@/lib/jobs/store"
-import { uploadEpisodeAudio } from "@/lib/supabase"
+import { uploadEpisodeAudio, uploadEpisodeCover } from "@/lib/supabase"
+import { podcastFormat } from "@/lib/format"
 import { synthesizeEpisode } from "@/lib/tts/episode"
-import { synthesizeGeminiEpisodeBudget } from "@/lib/tts/gemini"
+import { groupScriptForSpeech, synthesizeGeminiGroups } from "@/lib/tts/gemini"
 import { appUrl } from "@/lib/x/ack"
 
 export interface DailyRequest {
@@ -19,21 +22,26 @@ export interface DailyRequest {
   script?: DailyScript["script"]
   chapters?: DailyScript["chapters"]
   subtitle?: string
+  lang?: "en" | "zh"
+  sample?: boolean
+  slug?: string
 }
 
 export async function acceptDaily(request: DailyRequest, now = new Date()): Promise<DailyEpisode | { dryRun: true; episode: DailyScript }> {
   if (hypecastPaused()) throw new DailyRejected("HypeCast is paused.", 423)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(request.date)) throw new DailyRejected("Date must be YYYY-MM-DD.", 400)
   const stories = selectStories(request.stories, Boolean(request.fallback))
-  const provided = request.script ? providedScript(request, stories) : null
+  const lang = dailyLang(request.lang)
+  const provided = request.script ? providedScript(request, stories, lang) : null
   if (request.dryRun) {
-    const composed = provided ?? (await generateDailyScript(stories, request.date))
+    const composed = provided ?? (await generateDailyScript(stories, request.date, { lang }))
     return { dryRun: true, episode: composed }
   }
-
-  const existing = await getDailyByDate(request.date)
+  const sample = Boolean(request.sample || request.slug)
+  const slug = sample ? sanitizeSlug(request.slug || `sample-${request.date}-${lang}`) : null
+  const existing = sample && slug ? await getDailyBySlug(slug) : await getDailyByDate(request.date)
   if (existing && !request.overwrite) return existing
-  const episode = blankPending(existing, request.date, stories, now)
+  const episode = blankPending(existing, request.date, stories, now, lang, sample, slug)
   if (provided) {
     episode.pendingTitle = provided.title
     episode.pendingSubtitle = provided.subtitle
@@ -52,7 +60,9 @@ export async function advanceDaily(id: string, now = new Date()): Promise<DailyE
   if (!episode) return getDaily(id)
   try {
     if (episode.pendingStage === "script") {
-      const composed = await generateDailyScript(episode.pendingStories.length ? episode.pendingStories : episode.stories, episode.date)
+      const composed = await generateDailyScript(episode.pendingStories.length ? episode.pendingStories : episode.stories, episode.date, {
+        lang: episode.lang,
+      })
       episode.pendingTitle = composed.title
       episode.pendingSubtitle = composed.subtitle
       episode.pendingScript = composed.script
@@ -63,13 +73,21 @@ export async function advanceDaily(id: string, now = new Date()): Promise<DailyE
       if (!episode.pendingScript) throw new Error("The pending script is missing.")
       const used = await dailyVoicesUsed(pacificDay(now))
       if (used >= dailyAudioCap()) throw new Error("Daily audio cap reached.")
-      const audio = shouldMock()
-        ? await synthesizeEpisode(episode.pendingScript, true)
-        : await synthesizeGeminiEpisodeBudget(episode.pendingScript, 4)
+      const spoken = await speakSegments(episode.pendingScript, episode.pendingChapters)
+      const mixed = spoken.every((part) => part.subarray(0, 4).toString("ascii") === "RIFF") ? await mixSpeechSegments(spoken) : spoken[0]!
+      const delivered = await deliverAudio(mixed)
       const voicedAt = now.toISOString()
       const version = safeAudioVersion(voicedAt)
-      await writeVersionedEpisodeAudio(episode.id, version, audio)
-      await uploadEpisodeAudio(episode.id, audio, version)
+      await writeVersionedEpisodeAudio(episode.id, version, delivered.audio)
+      await uploadEpisodeAudio(episode.id, delivered.audio, version)
+      const svg = coverSvg({
+        title: episode.pendingTitle || episode.pendingScript.title,
+        subtitle: episode.pendingSubtitle,
+        keywords: (episode.pendingStories.length ? episode.pendingStories : episode.stories).map((story) => story.title),
+      })
+      await uploadEpisodeCover(episode.id, svg)
+      episode.pendingDurationSeconds = delivered.durationSeconds
+      episode.pendingCoverUrl = `/api/episodes/${episode.id}/cover`
       episode.pendingVoicedAt = voicedAt
       episode.pendingAudioUrl = `/api/episodes/${episode.id}/audio?v=${version}`
       episode.pendingStage = "upload"
@@ -103,8 +121,9 @@ export async function processDailyEpisode(id: string, now = new Date()): Promise
   return finishDaily(id, now)
 }
 
-export function dailyPublicUrl(date: string): string {
-  return `${appUrl()}/d/${date}`
+export function dailyPublicUrl(episode: { date: string; slug?: string | null; isSample?: boolean }): string {
+  if (episode.isSample && episode.slug) return `${appUrl()}/d/${episode.slug}`
+  return `${appUrl()}/d/${episode.date}`
 }
 
 export class DailyRejected extends Error {
@@ -116,7 +135,15 @@ export class DailyRejected extends Error {
   }
 }
 
-function blankPending(existing: DailyEpisode | null, date: string, stories: DailyStory[], now: Date): DailyEpisode {
+function blankPending(
+  existing: DailyEpisode | null,
+  date: string,
+  stories: DailyStory[],
+  now: Date,
+  lang: "en" | "zh",
+  sample: boolean,
+  slug: string | null,
+): DailyEpisode {
   const base: DailyEpisode = existing ?? {
     id: crypto.randomUUID(),
     date,
@@ -144,7 +171,17 @@ function blankPending(existing: DailyEpisode | null, date: string, stories: Dail
     pendingError: null,
     pendingClaimedAt: null,
     pendingVoicedAt: null,
+    pendingDurationSeconds: null,
+    pendingCoverUrl: null,
+    lang,
+    slug,
+    isSample: sample,
+    durationSeconds: null,
+    coverUrl: null,
   }
+  base.lang = lang
+  base.slug = slug
+  base.isSample = sample
   base.pendingStage = "script"
   base.pendingStories = stories
   base.pendingTitle = ""
@@ -155,17 +192,29 @@ function blankPending(existing: DailyEpisode | null, date: string, stories: Dail
   base.pendingError = null
   base.pendingClaimedAt = null
   base.pendingVoicedAt = null
+  base.pendingDurationSeconds = null
+  base.pendingCoverUrl = null
   if (!existing) base.stories = stories
   return base
 }
 
-function providedScript(request: DailyRequest, stories: DailyStory[]): DailyScript {
+function sanitizeSlug(value: string): string {
+  const slug = value
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80)
+  if (!slug) throw new DailyRejected("Slug is empty.", 400)
+  return slug
+}
+
+function providedScript(request: DailyRequest, stories: DailyStory[], lang: "en" | "zh"): DailyScript {
   const script = request.script
   if (!script?.lines?.length) throw new DailyRejected("The provided script has no lines.", 400)
   const draft: DailyScript = {
     title: script.title?.trim() || stories[0]?.title || "HypeCast Daily",
     subtitle: request.subtitle?.trim() || dailySubtitle(request.date, stories.length),
-    script: { title: script.title?.trim() || "HypeCast Daily", language: "en", lines: script.lines },
+    script: { title: script.title?.trim() || "HypeCast Daily", language: lang, lines: script.lines },
     chapters: request.chapters?.length
       ? request.chapters
       : [
@@ -173,9 +222,16 @@ function providedScript(request: DailyRequest, stories: DailyStory[]): DailyScri
           { id: "ch-1", label: "Outro", lineStart: Math.max(script.lines.length - 1, 0), sources: stories[0]?.urls ?? [] },
         ],
   }
-  const problem = validateDraft(draft, stories)
+  const problem = validateDraft(draft, stories, lang)
   if (problem) throw new DailyRejected(problem, 400)
   return draft
+}
+
+async function speakSegments(script: DailyScript["script"], chapters: DailyScript["chapters"]): Promise<Buffer[]> {
+  if (shouldMock()) return [await synthesizeEpisode(script, true)]
+  const format = podcastFormat()
+  const groups = groupScriptForSpeech(script.lines, chapters, format.tts.dailyMaxCalls, format.tts.maxChunkChars)
+  return synthesizeGeminiGroups(groups, { maxCalls: format.tts.dailyMaxCalls, maxAttempts: format.tts.maxAttempts })
 }
 
 function swapPending(episode: DailyEpisode, now: Date) {
@@ -188,6 +244,8 @@ function swapPending(episode: DailyEpisode, now: Date) {
   episode.audioUrl = episode.pendingAudioUrl
   episode.transcriptOnly = false
   episode.voicedAt = episode.pendingVoicedAt
+  episode.durationSeconds = episode.pendingDurationSeconds
+  episode.coverUrl = episode.pendingCoverUrl
   episode.error = null
   episode.status = "ready"
   episode.readyAt = now.toISOString()

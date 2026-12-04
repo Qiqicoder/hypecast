@@ -45,14 +45,25 @@ export async function getDaily(id: string): Promise<DailyEpisode | null> {
 
 export async function getDailyByDate(date: string): Promise<DailyEpisode | null> {
   const db = database()
-  if (!db) return (await readLocal()).map(normalize).find((episode) => episode.date === date) ?? null
-  const { data, error } = await db.from("daily_episodes").select("*").eq("date", date).maybeSingle()
+  if (!db) {
+    return (await readLocal()).map(normalize).find((episode) => episode.date === date && !episode.isSample) ?? null
+  }
+  const { data, error } = await db.from("daily_episodes").select("*").eq("date", date).eq("is_sample", false).maybeSingle()
+  if (error) throw new Error(`Supabase daily read failed: ${error.message}`)
+  const episode = data ? fromRow(data as Record<string, unknown>) : null
+  return episode && !episode.isSample ? episode : null
+}
+
+export async function getDailyBySlug(slug: string): Promise<DailyEpisode | null> {
+  const db = database()
+  if (!db) return (await readLocal()).map(normalize).find((episode) => episode.slug === slug) ?? null
+  const { data, error } = await db.from("daily_episodes").select("*").eq("slug", slug).maybeSingle()
   if (error) throw new Error(`Supabase daily read failed: ${error.message}`)
   return data ? fromRow(data as Record<string, unknown>) : null
 }
 
 export async function getLatestReadyDaily(): Promise<DailyEpisode | null> {
-  const ready = (await listDailyEpisodes()).filter((episode) => episode.status === "ready")
+  const ready = (await listDailyEpisodes()).filter((episode) => episode.status === "ready" && !episode.isSample)
   ready.sort((a, b) => (a.date < b.date ? 1 : -1))
   return ready[0] ?? null
 }
@@ -62,13 +73,15 @@ export async function saveDaily(episode: DailyEpisode): Promise<void> {
   const db = database()
   if (!db) {
     const all = await readLocal()
-    const index = all.findIndex((item) => item.id === episode.id || item.date === episode.date)
+    const index = all.findIndex(
+      (item) => item.id === episode.id || (episode.slug && item.slug === episode.slug) || (!episode.isSample && !item.isSample && item.date === episode.date),
+    )
     if (index >= 0) all[index] = episode
     else all.push(episode)
     await writeLocal(all)
     return
   }
-  const { error } = await db.from("daily_episodes").upsert(toRow(episode), { onConflict: "date" })
+  const { error } = await db.from("daily_episodes").upsert(toRow(episode), { onConflict: "id" })
   if (error) throw new Error(`Supabase daily write failed: ${error.message}`)
 }
 
@@ -128,6 +141,11 @@ function toRow(episode: DailyEpisode): Record<string, unknown> {
     ready_at: episode.readyAt,
     claimed_at: episode.claimedAt,
     voiced_at: episode.voicedAt,
+    lang: episode.lang,
+    slug: episode.slug,
+    is_sample: episode.isSample,
+    duration_seconds: episode.durationSeconds,
+    cover_url: episode.coverUrl,
     pending_stage: episode.pendingStage,
     pending_title: episode.pendingTitle,
     pending_subtitle: episode.pendingSubtitle,
@@ -138,6 +156,8 @@ function toRow(episode: DailyEpisode): Record<string, unknown> {
     pending_error: episode.pendingError,
     pending_claimed_at: episode.pendingClaimedAt,
     pending_voiced_at: episode.pendingVoicedAt,
+    pending_duration_seconds: episode.pendingDurationSeconds,
+    pending_cover_url: episode.pendingCoverUrl,
   }
 }
 
@@ -169,6 +189,13 @@ function fromRow(row: Record<string, unknown>): DailyEpisode {
     pendingError: row.pending_error ? String(row.pending_error) : null,
     pendingClaimedAt: row.pending_claimed_at ? String(row.pending_claimed_at) : null,
     pendingVoicedAt: row.pending_voiced_at ? String(row.pending_voiced_at) : null,
+    lang: row.lang === "zh" ? "zh" : "en",
+    slug: row.slug ? String(row.slug) : null,
+    isSample: Boolean(row.is_sample),
+    durationSeconds: row.duration_seconds == null ? null : Number(row.duration_seconds),
+    coverUrl: row.cover_url ? String(row.cover_url) : null,
+    pendingDurationSeconds: row.pending_duration_seconds == null ? null : Number(row.pending_duration_seconds),
+    pendingCoverUrl: row.pending_cover_url ? String(row.pending_cover_url) : null,
   })
 }
 
@@ -185,5 +212,12 @@ function normalize(episode: DailyEpisode): DailyEpisode {
     pendingError: episode.pendingError ?? null,
     pendingClaimedAt: episode.pendingClaimedAt ?? null,
     pendingVoicedAt: episode.pendingVoicedAt ?? null,
+    lang: episode.lang === "zh" ? "zh" : "en",
+    slug: episode.slug ?? null,
+    isSample: Boolean(episode.isSample),
+    durationSeconds: episode.durationSeconds ?? null,
+    coverUrl: episode.coverUrl ?? null,
+    pendingDurationSeconds: episode.pendingDurationSeconds ?? null,
+    pendingCoverUrl: episode.pendingCoverUrl ?? null,
   }
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { rangedAudioResponse } from "@/lib/audio/range"
 import { audioMeta } from "@/lib/audio/wav"
 import { readEpisodeAudio, readVersionedEpisodeAudio } from "@/lib/jobs/store"
 
@@ -17,12 +18,12 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (!audio) return NextResponse.json({ error: "Audio is not ready." }, { status: 404 })
   const download = new URL(request.url).searchParams.get("download") === "1"
   const meta = audioMeta(audio)
-  return new NextResponse(new Uint8Array(audio), {
-    headers: {
-      "Content-Type": meta.contentType,
-      "Content-Length": String(audio.length),
-      "Cache-Control": "public, max-age=31536000, immutable",
-      "Content-Disposition": `${download ? "attachment" : "inline"}; filename="hypecast-${id}.${meta.extension}"`,
-    },
+  const ranged = rangedAudioResponse(audio, request, {
+    "Content-Type": meta.contentType,
+    "Accept-Ranges": "bytes",
+    "Cache-Control": "public, max-age=31536000, immutable",
+    "Content-Disposition": `${download ? "attachment" : "inline"}; filename="hypecast-${id}.${meta.extension}"`,
   })
+  const body = ranged.body ? new Blob([Buffer.from(ranged.body)]) : null
+  return new NextResponse(body, { status: ranged.status, headers: ranged.headers })
 }

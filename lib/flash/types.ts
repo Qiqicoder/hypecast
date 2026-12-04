@@ -27,6 +27,8 @@ export interface FlashCache {
   script?: Script
   audioUrl?: string
   transcriptOnly?: boolean
+  durationSeconds?: number
+  language?: "en" | "zh"
   reason?: FailReason
   ackAttempts?: number
   readyAttempts?: number

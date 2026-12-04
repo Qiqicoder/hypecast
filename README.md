@@ -71,7 +71,9 @@ Optional. Defaults are in `.env.example`.
 | `GEMINI_TTS_MODEL` | `gemini-3.1-flash-tts-preview` | Multi-speaker speech. Falls back to `gemini-2.5-flash-preview-tts` on 429, 503, or a missing model. |
 | `FREE_FLASHES_PER_DAY` | `3` | Takes per account. Resets at midnight Pacific. |
 | `FLASH_AUDIO_DAILY_CAP` | `8` | Global voiced takes per Pacific day. Past this, the take is transcript-only. |
-| `DAILY_AUDIO_CAP` | `2` | Voiced public daily episodes per Pacific day. Separate from takes. Past this, the episode is transcript-only. |
+| `DAILY_AUDIO_CAP` | `2` | Voiced public daily episodes per Pacific day. Separate from takes. Past this, the pending stage fails and the live episode stays. |
+| `DAILY_HOST_PRO` | `Fern` | Name of the pro host (speaker id `mira`, voice `GEMINI_TTS_VOICE_HOST`). |
+| `DAILY_HOST_CON` | `Sisyphus` | Name of the con host (speaker id `ren`, voice `GEMINI_TTS_VOICE_SKEPTIC`). |
 | `X_REPLY_DAILY_CAP` | `60` | Global replies per Pacific day. An ack and a ready reply each count. Only a successful post counts. |
 | `READY_REPLY_ENABLED` | on | `false` keeps the instant reply and skips the ready ping. |
 | `X_READ_DAILY_CAP` | `100` | Read budget used for the 70% alert. |
@@ -80,8 +82,8 @@ Optional. Defaults are in `.env.example`.
 | `HYPECAST_PAUSED` | unset | `true` stops reads and replies, keeps the queue, and shows a site banner. |
 | `DAILY_PERSONAL_ENABLED` | unset | `true` turns the next-morning personal episode back on. |
 | `RESEND_API_KEY` | unset | With `ALERT_EMAIL`, sends one cap email. Otherwise the alert is stored for `/admin`. |
-| `GEMINI_TTS_VOICE_HOST` | `Kore` | Mira. |
-| `GEMINI_TTS_VOICE_SKEPTIC` | `Puck` | Ren. |
+| `GEMINI_TTS_VOICE_HOST` | `Schedar` | Fern (`mira`). Even, gender-neutral. |
+| `GEMINI_TTS_VOICE_SKEPTIC` | `Sadaltager` | Sisyphus (`ren`). Knowledgeable, gender-neutral. |
 | `OPENAI_MODEL` | `gpt-4o-mini` | Chat model. |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | API origin. |
 | `OPENAI_TTS_MODEL` | `gpt-4o-mini-tts` | Speech model. |

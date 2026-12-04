@@ -6,7 +6,7 @@ const REASONS: Record<FailReason, string> = {
   failed: "I couldn't make a take on this one.",
   protected: "This thread is from a protected account, so I can't read it.",
   deleted: "I can't find that post. It may have been deleted.",
-  non_english: "I can only read English threads for now, so I skipped this one.",
+  non_english: "I can only read English or Chinese threads for now, so I skipped this one.",
   timeout: "This one took too long, so I stopped.",
 }
 

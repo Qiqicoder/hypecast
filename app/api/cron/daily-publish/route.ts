@@ -22,5 +22,16 @@ async function run(request: Request) {
     .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))[0]
   if (!pending) return NextResponse.json({ episode: null })
   const episode = await advanceDaily(pending.id)
-  return NextResponse.json({ episode: episode ? { id: episode.id, status: episode.status, date: episode.date } : null })
+  return NextResponse.json({
+    episode: episode
+      ? {
+          id: episode.id,
+          status: episode.status,
+          date: episode.date,
+          pending_stage: episode.pendingStage,
+          duration_seconds: episode.durationSeconds,
+          cover_url: episode.coverUrl,
+        }
+      : null,
+  })
 }

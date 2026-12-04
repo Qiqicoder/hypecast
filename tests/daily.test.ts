@@ -240,7 +240,7 @@ test("a bad Gemini draft is rejected and the retry is kept", async () => {
   assert.equal(episode.title.endsWith("…"), false)
   assert.match(episode.subtitle, /HypeCast Daily · Dec 2, 2026 · 2 stories/)
   assert.equal(episode.script.lines.at(-1)?.text, "Reply @HypeCastAI under any thread.")
-  assert.ok(wordCount(episode.script) >= 500 && wordCount(episode.script) <= 700)
+  assert.ok(wordCount(episode.script) >= 1100 && wordCount(episode.script) <= 1700)
   assert.equal(episode.script.lines.every((line) => line.sourceUrl === dots || line.sourceUrl === weights), true)
   assert.equal(/there are \d+ stories|today's lead is/i.test(episode.script.lines.map((line) => line.text).join(" ")), false)
 })
@@ -260,15 +260,15 @@ function goodDraft(dots: string, weights: string) {
   const line = (speaker: "mira" | "ren", text: string, sourceUrl: string, chapter: string) => ({ speaker, text, sourceUrl, chapter })
   const words = (count: number) => Array.from({ length: count }, () => "word").join(" ")
   const lines = [
-    line("mira", words(20), weights, "open"),
-    line("ren", words(20), weights, "open"),
-    line("mira", words(12), weights, "open"),
+    line("mira", words(40), weights, "open"),
+    line("ren", words(40), weights, "open"),
+    line("mira", words(30), weights, "open"),
   ]
-  for (let i = 0; i < 6; i += 1) {
-    lines.push(line(i % 2 === 0 ? "mira" : "ren", words(34), weights, "story-0"))
+  for (let i = 0; i < 8; i += 1) {
+    lines.push(line(i % 2 === 0 ? "mira" : "ren", words(70), weights, "story-0"))
   }
-  for (let i = 0; i < 6; i += 1) {
-    lines.push(line(i % 2 === 0 ? "mira" : "ren", words(34), dots, "story-1"))
+  for (let i = 0; i < 8; i += 1) {
+    lines.push(line(i % 2 === 0 ? "mira" : "ren", words(70), dots, "story-1"))
   }
   lines.push(line("mira", words(20), weights, "connect"))
   lines.push(line("ren", words(20), weights, "connect"))
@@ -294,15 +294,7 @@ test("a stale daily claim is picked up and a supplied script skips Gemini", asyn
     sourceUrl: source,
   })
   const lines = [
-    sentence("mira", 40),
-    sentence("ren", 40),
-    sentence("mira", 40),
-    sentence("ren", 40),
-    sentence("mira", 40),
-    sentence("ren", 40),
-    sentence("mira", 40),
-    sentence("ren", 40),
-    sentence("mira", 40),
+    ...Array.from({ length: 12 }, (_, index) => sentence(index % 2 === 0 ? "mira" : "ren", 100)),
     { speaker: "mira" as const, text: "Reply @HypeCastAI under any thread.", sourceUrl: source },
   ]
   const approved = await post({

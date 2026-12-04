@@ -18,6 +18,9 @@ export async function POST(request: Request) {
     script?: { title?: string; language?: "en"; lines?: import("@/lib/types").ScriptLine[] }
     chapters?: import("@/lib/daily/types").DailyChapter[]
     subtitle?: string
+    lang?: "en" | "zh"
+    sample?: boolean
+    slug?: string
   }
   try {
     body = (await request.json()) as typeof body
@@ -31,9 +34,14 @@ export async function POST(request: Request) {
       overwrite: body.overwrite === true,
       dryRun: body.dryRun === true,
       fallback: body.fallback === true,
-      script: body.script?.lines ? { title: body.script.title ?? "", language: "en", lines: body.script.lines } : undefined,
+      script: body.script?.lines
+        ? { title: body.script.title ?? "", language: body.lang === "zh" ? "zh" : "en", lines: body.script.lines }
+        : undefined,
       chapters: body.chapters,
       subtitle: body.subtitle,
+      lang: body.lang,
+      sample: body.sample === true,
+      slug: body.slug,
     })
     if ("dryRun" in result) {
       return NextResponse.json({
@@ -49,8 +57,13 @@ export async function POST(request: Request) {
       date: result.date,
       status: result.status,
       title: result.title,
-      url: dailyPublicUrl(result.date),
+      url: dailyPublicUrl(result),
       pendingStage: result.pendingStage,
+      lang: result.lang,
+      slug: result.slug,
+      sample: result.isSample,
+      duration_seconds: result.durationSeconds,
+      cover_url: result.coverUrl,
     })
   } catch (error) {
     if (error instanceof DailyRejected) return NextResponse.json({ error: error.message }, { status: error.status })

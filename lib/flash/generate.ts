@@ -1,0 +1,113 @@
+import { wordCount } from "@/lib/flash/script"
+import { podcastFormat } from "@/lib/format"
+import { geminiScriptModelList, hasGeminiKey } from "@/lib/config"
+import { parseScript } from "@/lib/script/parse"
+import type { Language, Script } from "@/lib/types"
+import type { ScriptSource } from "@/lib/script/generate"
+
+const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models"
+
+export async function generateFlashScript(input: {
+  title: string
+  text: string
+  language: Language
+  sources?: ScriptSource[]
+  fetchImpl?: typeof fetch
+  sleep?: (ms: number) => Promise<void>
+}): Promise<Script> {
+  if (!hasGeminiKey() && !input.fetchImpl) throw new Error("GEMINI_API_KEY is not set.")
+  const fetchImpl = input.fetchImpl ?? fetch
+  const sleep = input.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)))
+  const format = podcastFormat()
+  const band = format.lengths.flash
+  const delays = format.tts.retryDelaysMs
+  let attempts = 0
+  let feedback = ""
+  let lastError = "Flash script failed."
+  for (const model of geminiScriptModelList()) {
+    for (let retry = 0; retry < 3 && attempts < format.tts.maxAttempts; retry += 1) {
+      attempts += 1
+      try {
+        const raw = await requestFlash(input, model, feedback, fetchImpl)
+        const script = parseScript(raw, input.language)
+        const words = wordCount(script)
+        if (words < band.minWords || words > band.maxWords) {
+          feedback = `Script is ${words} words. Stay between ${band.minWords} and ${band.maxWords}.`
+          lastError = feedback
+          continue
+        }
+        return script
+      } catch (error) {
+        lastError = error instanceof Error ? error.message : "Flash script failed."
+        if (/\(429\)|\(503\)/.test(lastError) && retry < 2 && attempts < format.tts.maxAttempts) {
+          await sleep(delays[retry] ?? 0)
+          continue
+        }
+        if (/\(429\)|\(503\)/.test(lastError)) break
+        feedback = lastError
+      }
+    }
+  }
+  throw new Error(lastError)
+}
+
+async function requestFlash(
+  input: { title: string; text: string; language: Language; sources?: ScriptSource[] },
+  model: string,
+  feedback: string,
+  fetchImpl: typeof fetch,
+): Promise<string> {
+  const format = podcastFormat()
+  const band = format.lengths.flash
+  const response = await fetchImpl(`${ENDPOINT}/${model}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY ?? "" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: flashSystem(input.language) }] },
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              text: [
+                `Language: ${input.language === "zh" ? "Simplified Chinese" : "English"}.`,
+                `Thread title seed: ${input.title}`,
+                `${format.hosts.pro.name} (${format.hosts.pro.id}) makes the case. ${format.hosts.con.name} (${format.hosts.con.id}) pushes back.`,
+                `They introduce themselves by those names. Target ${band.targetMin} to ${band.targetMax} words, about ${band.secondsMin} to ${band.secondsMax} seconds.`,
+                feedback ? `Your previous draft failed: ${feedback}` : "",
+                "Thread:",
+                input.text.slice(0, 8_000),
+              ]
+                .filter(Boolean)
+                .join("\n\n"),
+            },
+          ],
+        },
+      ],
+      generationConfig: { temperature: 0.7, responseMimeType: "application/json" },
+    }),
+    signal: AbortSignal.timeout(45_000),
+  })
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 240)
+    throw new Error(`Gemini script request failed (${response.status}). ${detail}`)
+  }
+  const payload = (await response.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
+  const text = payload.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("").trim()
+  if (!text) throw new Error("Gemini returned an empty script.")
+  return text
+}
+
+function flashSystem(language: Language): string {
+  const format = podcastFormat()
+  const band = format.lengths.flash
+  const hosts = format.hosts
+  return `You write one HypeCast take, a two-host argument about a single thread.
+- "mira" is ${hosts.pro.name}. ${hosts.pro.personality}
+- "ren" is ${hosts.con.name}. ${hosts.con.personality}
+Both voices are gender-neutral. Do not describe either host as a man or a woman.
+${hosts.pro.name} opens and closes. ${hosts.con.name} speaks at least twice.
+Length: ${band.targetMin} to ${band.targetMax} spoken words, about ${band.secondsMin} to ${band.secondsMax} seconds. Stay between ${band.minWords} and ${band.maxWords}. For Chinese, count each character as one word.
+Language: ${language === "zh" ? "Simplified Chinese, with a space around English terms." : "conversational English."}
+Do not invent numbers or quotes. Return one JSON object: {"title": string, "language": "${language}", "lines": [{"speaker": "mira"|"ren", "text": string}]}.`
+}

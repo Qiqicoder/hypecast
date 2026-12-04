@@ -1,23 +1,24 @@
 import type { Metadata } from "next"
 import { DailyPlayer } from "@/components/daily-player"
 import { dailyOgTitle } from "@/lib/daily/script"
-import { getDailyByDate } from "@/lib/daily/store"
+import { getDailyByDate, getDailyBySlug } from "@/lib/daily/store"
 import { appUrl } from "@/lib/x/ack"
 
 export const dynamic = "force-dynamic"
 
 export async function generateMetadata({ params }: { params: Promise<{ date: string }> }): Promise<Metadata> {
   const { date } = await params
-  const episode = await getDailyByDate(date).catch(() => null)
+  const episode = await loadDaily(date)
   if (!episode || episode.status !== "ready") return { title: "HypeCast Daily" }
   const title = dailyOgTitle(episode.title, episode.date)
   const description = episode.subtitle
-  return { title: episode.title, description, openGraph: { title, description }, twitter: { title, description } }
+  const images = episode.coverUrl ? [new URL(episode.coverUrl, appUrl()).toString()] : undefined
+  return { title: episode.title, description, openGraph: { title, description, images }, twitter: { title, description } }
 }
 
 export default async function DailyDatePage({ params }: { params: Promise<{ date: string }> }) {
   const { date } = await params
-  const episode = await getDailyByDate(date).catch(() => null)
+  const episode = await loadDaily(date)
   if (!episode || episode.status !== "ready" || !episode.script) {
     return (
       <main className="mx-auto w-full min-w-0 max-w-3xl px-4 py-12 md:px-6">
@@ -28,7 +29,7 @@ export default async function DailyDatePage({ params }: { params: Promise<{ date
       </main>
     )
   }
-  const shareUrl = `${appUrl()}/d/${episode.date}`
+  const shareUrl = `${appUrl()}/d/${episode.isSample && episode.slug ? episode.slug : episode.date}`
   return (
     <main className="mx-auto w-full min-w-0 max-w-3xl px-4 py-8 md:px-6 md:py-12">
       <p className="text-xs tracking-[0.16em] text-host uppercase">HypeCast Daily</p>
@@ -44,6 +45,7 @@ export default async function DailyDatePage({ params }: { params: Promise<{ date
         script={episode.script}
         chapters={episode.chapters}
         shareUrl={shareUrl}
+        durationSeconds={episode.durationSeconds ?? 0}
       />
       <section className="mt-10">
         <h2 className="text-sm font-medium">Stories</h2>
@@ -60,4 +62,9 @@ export default async function DailyDatePage({ params }: { params: Promise<{ date
       </section>
     </main>
   )
+}
+
+async function loadDaily(key: string) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(key)) return getDailyByDate(key).catch(() => null)
+  return getDailyBySlug(key).catch(() => null)
 }

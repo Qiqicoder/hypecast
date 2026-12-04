@@ -14,6 +14,7 @@ export function DailyPlayer({
   script,
   chapters,
   shareUrl,
+  durationSeconds = 0,
 }: {
   title: string
   subtitle: string
@@ -23,6 +24,7 @@ export function DailyPlayer({
   script: Script
   chapters: DailyChapter[]
   shareUrl: string
+  durationSeconds?: number
 }) {
   const audioRef = useRef<HTMLAudioElement>(null)
   const words = script.lines.map((line) => line.text.split(/\s+/).filter(Boolean).length)
@@ -31,7 +33,8 @@ export function DailyPlayer({
   function jump(lineStart: number) {
     const before = words.slice(0, lineStart).reduce((sum, count) => sum + count, 0)
     const audio = audioRef.current
-    if (audio && Number.isFinite(audio.duration)) audio.currentTime = audio.duration * (before / total)
+    const duration = audio && Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : durationSeconds
+    if (audio && duration) audio.currentTime = Math.min(duration, duration * (before / total))
     document.getElementById(`line-${lineStart}`)?.scrollIntoView({ behavior: "smooth", block: "start" })
   }
 

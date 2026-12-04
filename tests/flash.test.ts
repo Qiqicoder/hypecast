@@ -74,7 +74,9 @@ test("flash templates, one reply per path, and a crash does not double-post", as
   assert.match(templateT4(handle, "deleted", url), /may have been deleted/)
   assert.match(templateT4(handle, "non_english", url), /only read English/)
   const words = wordCount(buildFlashScript({ title: "ignored" }))
-  assert.ok(words >= 130 && words <= 170, `script is ${words} words`)
+  assert.ok(words >= 180 && words <= 320, `script is ${words} words`)
+  const zhWords = wordCount(buildFlashScript({ title: "ignored", language: "zh" }))
+  assert.ok(zhWords >= 180 && zhWords <= 320, `zh script is ${zhWords} words`)
 
   const unauthorized = await flashRoute(new Request("http://localhost/api/cron/flash-worker"))
   assert.equal(unauthorized.status, 401)
@@ -180,8 +182,8 @@ test("flash templates, one reply per path, and a crash does not double-post", as
 
   const lin = user("52", "lin")
   clock.time += 1000
-  client.posts.set("8303", root("8303", "这是一条只有中文的帖子，没有英文单词。"))
-  client.queue(reply("5803", lin, "8303", "@HypeCastAI 中文"))
+  client.posts.set("8303", root("8303", "これはひらがなだけのスレッドですよ"))
+  client.queue(reply("5803", lin, "8303", "@HypeCastAI 日本語"))
   await pollMentions({ client, now: at() })
   await drain(client, at())
   assert.equal(client.repliesFor("5803").length, 2)
