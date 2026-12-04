@@ -7,7 +7,8 @@ import { renderToStaticMarkup } from "react-dom/server"
 import test from "node:test"
 import { DailyHome } from "../components/daily-home"
 import { POST } from "../app/api/admin/daily/route"
-import { generateDailyScript } from "../lib/daily/generate"
+import { podcastFormat } from "../lib/format"
+import { generateDailyScript, validateDraft } from "../lib/daily/generate"
 import { dailyOgTitle, wordCount } from "../lib/daily/script"
 import { extractMainText } from "../lib/fetch-article"
 import { advanceDaily, processDailyEpisode } from "../lib/daily/publish"
@@ -83,7 +84,12 @@ test("daily script, publish, caps, and the homepage card", async () => {
   assert.equal(composed.title.includes("2026"), false)
   assert.match(composed.subtitle, /HypeCast Daily · Dec 2, 2026 · 2 stories/)
   assert.match(dailyOgTitle(composed.title, "2026-12-02"), /— HypeCast Daily, Dec 2/)
-  assert.ok(wordCount(composed.script) <= 800)
+  // v2 bounds: 1100-1700 words. The mock script is short, so check the validator enforces the band.
+  const band = podcastFormat().lengths.daily
+  assert.equal(band.minWords, 1100)
+  assert.equal(band.maxWords, 1700)
+  const short = validateDraft(composed, [], "en")
+  assert.match(short ?? "", /Under 1100/)
   assert.equal(composed.script.lines[0]?.speaker, "mira")
   assert.equal(composed.script.lines[1]?.speaker, "ren")
   assert.equal(composed.script.lines.some((line) => /there are \d+ stories|today's lead is|13,168 likes/i.test(line.text)), false)

@@ -40,7 +40,7 @@ const stories = [
   },
 ]
 
-test("a Chinese sample stays off the live date and the homepage", async () => {
+test("a sample stays off the live date and the homepage, and zh requests come out in English", async () => {
   const zh = await generateDailyScript(
     [
       {
@@ -73,8 +73,9 @@ test("a Chinese sample stays off the live date and the homepage", async () => {
     "2026-12-03",
     { lang: "zh" },
   )
-  assert.equal(zh.script.language, "zh")
-  assert.equal(zh.script.lines.at(-1)?.text, dailyCta("zh"))
+  // Output is English only: a zh request is ignored.
+  assert.equal(zh.script.language, "en")
+  assert.equal(zh.script.lines.at(-1)?.text, dailyCta("en"))
   assert.match(zh.script.lines[0]?.text ?? "", /Fern/)
   assert.match(zh.script.lines[1]?.text ?? "", /Sisyphus/)
 
@@ -82,23 +83,23 @@ test("a Chinese sample stays off the live date and the homepage", async () => {
   const liveBody = await live.json()
   await processDailyEpisode(liveBody.id)
 
-  const queued = await post({ date: "2026-12-03", lang: "zh", sample: true, slug: "sample-2026-12-03-zh", stories })
+  const queued = await post({ date: "2026-12-03", lang: "zh", sample: true, slug: "sample-2026-12-03-requested-zh", stories })
   assert.equal(queued.status, 200)
   const body = await queued.json()
   assert.equal(body.sample, true)
-  assert.equal(body.url, "http://localhost:3000/d/sample-2026-12-03-zh")
+  assert.equal(body.url, "http://localhost:3000/d/sample-2026-12-03-requested-zh")
   const ready = await processDailyEpisode(body.id)
   assert.equal(ready?.status, "ready")
   assert.equal(ready?.isSample, true)
-  assert.equal(ready?.lang, "zh")
-  assert.equal(ready?.script?.lines.at(-1)?.text, dailyCta("zh"))
+  assert.equal(ready?.lang, "en")
+  assert.equal(ready?.script?.lines.at(-1)?.text, dailyCta("en"))
   assert.equal(ready?.coverUrl, `/api/episodes/${body.id}/cover`)
   assert.ok((ready?.durationSeconds ?? 0) > 0)
   assert.equal((await getDailyByDate("2026-12-03"))?.id, liveBody.id)
   const homepage = await getLatestReadyDaily()
   assert.equal(homepage?.id, liveBody.id)
   assert.equal(homepage?.isSample, false)
-  assert.equal((await getDailyBySlug("sample-2026-12-03-zh"))?.id, body.id)
+  assert.equal((await getDailyBySlug("sample-2026-12-03-requested-zh"))?.id, body.id)
 })
 
 function post(body: unknown) {

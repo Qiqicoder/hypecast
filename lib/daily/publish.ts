@@ -1,4 +1,5 @@
-import { generateDailyScript, validateDraft, type DailyScript } from "@/lib/daily/generate"
+import { generateDailyScript, sourceContext, validateDraft, type DailyScript } from "@/lib/daily/generate"
+import { advanceScriptBuild, readBuild, withBuild } from "@/lib/daily/chunked-script"
 import { coverSvg } from "@/lib/daily/cover"
 import { dailyLang, dailySubtitle, selectStories } from "@/lib/daily/script"
 import { claimDaily, dailyVoicesUsed, getDaily, getDailyByDate, getDailyBySlug, saveDaily } from "@/lib/daily/store"
@@ -61,15 +62,34 @@ export async function advanceDaily(id: string, now = new Date()): Promise<DailyE
   if (!episode) return getDaily(id)
   try {
     if (episode.pendingStage === "script") {
-      const composed = await generateDailyScript(episode.pendingStories.length ? episode.pendingStories : episode.stories, episode.date, {
-        lang: dailyLang(episode.lang),
-      })
-      episode.pendingTitle = composed.title
-      episode.pendingSubtitle = composed.subtitle
-      episode.pendingScript = composed.script
-      episode.pendingChapters = composed.chapters
-      episode.pendingStage = "tts"
-      episode.pendingError = null
+      const stories = episode.pendingStories.length ? episode.pendingStories : episode.stories
+      const lang = dailyLang(episode.lang)
+      if (shouldMock()) {
+        const composed = await generateDailyScript(stories, episode.date, { lang })
+        episode.pendingTitle = composed.title
+        episode.pendingSubtitle = composed.subtitle
+        episode.pendingScript = composed.script
+        episode.pendingChapters = composed.chapters
+        episode.pendingStage = "tts"
+        episode.pendingError = null
+      } else {
+        const result = await advanceScriptBuild(readBuild(episode.pendingScript), stories, episode.date, {
+          lang,
+          contextLoader: sourceContext,
+        })
+        if (result.done && result.script) {
+          episode.pendingTitle = result.script.title
+          episode.pendingSubtitle = result.script.subtitle
+          episode.pendingScript = result.script.script
+          episode.pendingChapters = result.script.chapters
+          episode.pendingStage = "tts"
+          episode.pendingError = null
+        } else {
+          // Save progress and stay in "script" so the next cron tick continues.
+          episode.pendingScript = withBuild(result.build, lang)
+          episode.pendingError = result.error ? result.error.slice(0, 500) : null
+        }
+      }
     } else if (episode.pendingStage === "tts") {
       if (!episode.pendingScript) throw new Error("The pending script is missing.")
       const used = await dailyVoicesUsed(pacificDay(now))
