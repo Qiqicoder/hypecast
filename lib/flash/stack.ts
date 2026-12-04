@@ -118,8 +118,8 @@ class SupabaseStackStore implements StackStore {
     if (error && error.code !== "23505") throw new Error(`Supabase stack insert failed: ${error.message}`)
   }
   /**
-   * Atomic save via save_flash_stack_item() (migration 010). Falls back to the plain insert when the
-   * RPC is missing (010 not applied yet): the 010 trigger still caps, and a cap rejection is
+   * Atomic save via save_flash_stack_item() (migration 011). Falls back to the plain insert when the
+   * RPC is missing (011 not applied yet): the 011 trigger still caps, and a cap rejection is
    * reported as "full".
    */
   async insertCapped(item: StackItem, now: Date): Promise<SaveOutcome> {

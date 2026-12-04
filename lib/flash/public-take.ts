@@ -27,6 +27,10 @@ export interface PublicTake {
   reason?: FailReason
   share_url?: string
   updated_at?: string
+  /** "web" when the take was submitted on /make (no X replies). */
+  origin?: "x" | "web"
+  /** How many threads the take covers (web takes can merge up to three). */
+  thread_count?: number
   cover_hook?: string
   cover_motif?: string
   /** Stored PNG cover served by /api/covers/:id, or null until a renderer stores one. */
@@ -63,7 +67,9 @@ export function toPublicTake(job: FlashJob | null): PublicTake {
     handle: job.handle,
     status,
     updated_at: job.updatedAt,
+    origin: job.cachedText.origin === "web" ? "web" : "x",
   }
+  if (job.cachedText.extraThreads?.length) payload.thread_count = job.cachedText.extraThreads.length + 1
   if (progressing) {
     payload.step = STEPS[status]!.step
     payload.eta_label = STEPS[status]!.eta
@@ -113,7 +119,7 @@ export function takeOgTitle(job: FlashJob | null): string {
   if (!job) return "HypeCast"
   if (job.template === "t4" || job.status === "failed" || job.status === "skipped") return "We couldn't make this take."
   if (job.status === "ready" || job.status === "replied") {
-    return job.cachedText.script?.title || `@${job.handle}'s take`
+    return job.cachedText.script?.title || (job.handle ? `@${job.handle}'s take` : "A HypeCast take")
   }
   return "Being made…"
 }

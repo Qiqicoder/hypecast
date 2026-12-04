@@ -1,5 +1,5 @@
 -- Race-safe 5-item cap for flash_stack_items (specs/04 §4.1: stack max 5).
--- Idempotent. Apply after 009_flash_stack.sql. Do not schedule pg_cron from this file.
+-- Idempotent. Apply after 009_flash_stack.sql and 010_web_takes.sql. Do not schedule pg_cron from this file.
 --
 -- Two layers:
 -- 1. A BEFORE INSERT trigger that takes a per-user advisory lock (transaction scoped) and rejects a

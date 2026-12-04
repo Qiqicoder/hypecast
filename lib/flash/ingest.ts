@@ -125,7 +125,9 @@ export async function ingestFlash(
   }
 
   const usersToday = new Set(
-    flashes.filter((job) => pacificDay(new Date(job.receivedAt)) === day && countsAsTake(job)).map((job) => job.xUserId),
+    flashes
+      .filter((job) => job.cachedText.origin !== "web" && pacificDay(new Date(job.receivedAt)) === day && countsAsTake(job))
+      .map((job) => job.xUserId),
   )
   if (!usersToday.has(author.id) && usersToday.size >= maxUsersPerDay()) {
     console.info(`Flash user cap reached. No job for @${handle}.`)
