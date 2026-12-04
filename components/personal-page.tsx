@@ -1,4 +1,5 @@
 import React from "react"
+import { hostColor, hostName } from "@/components/hosts"
 import { flashesPerDay } from "@/lib/flash/limits"
 import { takesToday, type PersonalPageData } from "@/lib/x/page-data"
 import { postLink } from "@/lib/x/page-data"
@@ -35,7 +36,7 @@ export function PersonalPageView({
       <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
         {data.user.unsubscribedAt
           ? "Replies are stopped. This page stays up."
-          : "Mira and Ren turn yesterday's threads into one episode. No signup. The voice is AI-generated."}
+          : "Sisyphus and Fern turn yesterday's threads into one episode. No signup. Voices and scripts are AI-generated."}
       </p>
 
       {episode ? (
@@ -153,13 +154,9 @@ function EpisodeBlock({ episode, handle }: { episode: PersonalEpisode; handle: s
       </a>
       <ol className="mt-6 space-y-4">
         {script.lines.map((line, index) => {
-          const mira = line.speaker === "mira"
           return (
             <li key={`${line.speaker}-${index}`} className="flex min-w-0 gap-3">
-              <span className={`w-14 shrink-0 text-xs font-medium ${mira ? "text-host" : "text-skeptic"}`}>
-                {mira ? (script.language === "zh" ? "米拉" : "Mira") : script.language === "zh" ? "任" : "Ren"}
-                <span className="mt-0.5 block font-normal text-muted-foreground">{mira ? "Host" : "Skeptic"}</span>
-              </span>
+              <span className={`w-16 shrink-0 text-xs font-medium ${hostColor(line.speaker)}`}>{hostName(line.speaker)}</span>
               <div className="min-w-0">
                 <p className="text-sm leading-relaxed break-words">{line.text}</p>
                 {line.sourceUrl ? (

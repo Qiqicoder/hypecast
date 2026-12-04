@@ -1,5 +1,6 @@
 "use client"
 
+import { hostColor, hostName } from "@/components/hosts"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress"
@@ -26,7 +27,7 @@ export function EpisodePanel({
           <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">Episode</p>
           <h2 className="mt-3 font-heading text-3xl leading-tight">The show lands here.</h2>
           <p className="mt-3 max-w-md text-sm leading-relaxed text-muted-foreground">
-            Script first, then a voice for each line, then one MP3. Mira opens. Ren does not let the headline off easy.
+            Script first, then a voice for each line, then one MP3. Sisyphus covers what&apos;s actually new. Fern tells the story and asks the clarifying question.
           </p>
         </div>
         <Waveform active={false} />
@@ -41,7 +42,7 @@ export function EpisodePanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">
-            {job.language === "zh" ? "中文 episode" : "English episode"}
+            Episode
           </p>
           <h2 className="mt-2 font-heading text-2xl leading-tight md:text-3xl">{job.script?.title || job.title}</h2>
         </div>
@@ -125,19 +126,15 @@ export function EpisodePanel({
           <ol className="max-h-[28rem] space-y-3 overflow-auto pr-1">
             {job.script.lines.map((line, index) => {
               const voiced = index < job.voicedLines || job.status === "ready"
-              const mira = line.speaker === "mira"
               return (
                 <li key={`${line.speaker}-${index}`} className={cn("flex gap-3", !voiced && "opacity-45")}>
                   <span
                     className={cn(
                       "mt-0.5 w-14 shrink-0 text-xs font-medium",
-                      mira ? "text-host" : "text-skeptic",
+                      hostColor(line.speaker),
                     )}
                   >
-                    {mira ? (job.language === "zh" ? "米拉" : "Mira") : job.language === "zh" ? "任" : "Ren"}
-                    <span className="mt-0.5 block font-normal text-muted-foreground">
-                      {mira ? "Host" : "Skeptic"}
-                    </span>
+                    {hostName(line.speaker)}
                   </span>
                   <p className="text-sm leading-relaxed">{line.text}</p>
                 </li>
@@ -162,33 +159,6 @@ export function EpisodePanel({
       ) : null}
 
       {(job.status === "scripting" || job.status === "voicing" || job.status === "queued") && <Waveform active />}
-    </section>
-  )
-}
-
-export function MissingLanguage({
-  language,
-  onGenerate,
-  busy,
-}: {
-  language: "en" | "zh"
-  onGenerate: () => void
-  busy: boolean
-}) {
-  return (
-    <section className="flex min-h-[24rem] flex-col justify-between rounded-2xl border border-dashed border-border bg-card/40 p-6">
-      <div>
-        <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">Generated content</p>
-        <h2 className="mt-3 font-heading text-3xl leading-tight">
-          {language === "zh" ? "No Chinese episode yet." : "No English episode yet."}
-        </h2>
-        <p className="mt-3 max-w-md text-sm leading-relaxed text-muted-foreground">
-          This language has not been generated yet. The story in the form is unchanged.
-        </p>
-      </div>
-      <Button type="button" className="mt-6 w-fit" onClick={onGenerate} disabled={busy}>
-        {language === "zh" ? "Write it in 中文" : "Write it in English"}
-      </Button>
     </section>
   )
 }

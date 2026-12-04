@@ -1,6 +1,7 @@
 import React from "react"
 import Link from "next/link"
 import { CopyLink } from "@/components/copy-link"
+import { hostColor, hostName } from "@/components/hosts"
 import { reasonText, type FailReason } from "@/lib/flash/templates"
 import type { PublicTake } from "@/lib/flash/public-take"
 
@@ -51,7 +52,7 @@ export function TakeScreen({ data, waitedMs = 0 }: { data: PublicTake; waitedMs?
         <div className="mt-6 flex flex-wrap gap-2">
           <a
             className="rounded-full bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground"
-            href={`https://x.com/intent/post?text=${encodeURIComponent(`Hype vs Hold on. ${data.share_url}`)}`}
+            href={`https://x.com/intent/post?text=${encodeURIComponent(shareText(data))}`}
           >
             Share
           </a>
@@ -106,11 +107,11 @@ function Progress({ data }: { data: PublicTake }) {
 
 function Waiting({ data }: { data: PublicTake }) {
   const copy: Record<string, [string, string]> = {
-    queued: ["In the queue.", "Hype and Hold on will start on this thread in a moment."],
+    queued: ["In the queue.", "Sisyphus and Fern will start on this thread in a moment."],
     reading: ["Reading the thread.", "Pulling the original post and the top replies."],
-    writing: ["Writing the debate.", "Hype is making the case. Hold on is finding the holes."],
-    voicing: ["Recording the voices.", "Two hosts, about 60 seconds."],
-    almost_ready: ["Almost ready.", "Putting the take together."],
+    writing: ["Writing the debate.", "Sisyphus is unpacking what's new. Fern is shaping the story."],
+    voicing: ["Recording the voices.", "Two cats, two microphones."],
+    almost_ready: ["Almost ready.", "Putting your take together."],
   }
   const [title, body] = copy[data.status ?? "queued"] ?? copy.queued!
   return (
@@ -155,8 +156,8 @@ function Player({ data }: { data: PublicTake }) {
         <ol className="mt-6 space-y-4">
           {data.script.lines.map((line, index) => (
             <li key={`${line.speaker}-${index}`} className="flex min-w-0 gap-3">
-              <span className={`w-20 shrink-0 text-xs font-medium ${line.speaker === "hype" ? "text-host" : "text-skeptic"}`}>
-                {line.speaker === "hype" ? "Hype" : "Hold on"}
+              <span className={`w-20 shrink-0 text-xs font-medium ${hostColor(line.speaker)}`}>
+                {hostName(line.speaker)}
               </span>
               <div className="min-w-0">
                 <p className="text-sm leading-relaxed break-words">{line.text}</p>
@@ -186,4 +187,9 @@ function Thread({ thread }: { thread: NonNullable<PublicTake["thread"]> }) {
       <span className="mt-2 block text-xs underline decoration-border underline-offset-4">Open on X</span>
     </a>
   )
+}
+
+/** Share copy from spec 07 (share.text.take). */
+function shareText(data: PublicTake): string {
+  return data.title ? `Sisyphus vs Fern on "${data.title}" ${data.share_url}` : `Sisyphus vs Fern. ${data.share_url}`
 }
