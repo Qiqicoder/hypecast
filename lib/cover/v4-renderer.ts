@@ -1,6 +1,6 @@
 /**
  * HypeCast cover renderer, visual spec v4 (bright cut-paper on a soft blend).
- * Port of the approved Python samples in cover-art/v4-gen (Bodoni Moda 700 title).
+ * Port of the approved Python v4 samples, with Roboto Serif ExtraBold 800 as the title face (Bodoni hairlines were too thin).
  *
  * Exports: cover 1600x1600, thumb 400x400 (no title, motif enlarged + centered),
  * og 1200x630 (square cover left, episode title + date right).

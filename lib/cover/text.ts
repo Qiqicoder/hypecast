@@ -8,20 +8,44 @@ import path from "node:path"
 
 export type FontRole = "title" | "titleItalic" | "kicker"
 
-const FONT_FILES: Record<FontRole, string> = {
-  title: "BodoniModa-Cover-Bold.ttf", // Bodoni Moda 700, opsz 96
-  titleItalic: "BodoniModa-Cover-SemiBoldItalic.ttf", // Bodoni Moda Italic 600, opsz 96
+const DEFAULT_FONT_FILES: Record<FontRole, string> = {
+  // Chosen 2026-12-03: sturdy low-contrast serif (Ziying: Bodoni hairlines too thin).
+  title: "RobotoSerif-Cover-ExtraBold.ttf", // Roboto Serif ExtraBold 800, opsz 144
+  titleItalic: "RobotoSerif-Cover-ExtraBoldItalic.ttf",
   kicker: "DMSans-Cover-SemiBold.ttf", // DM Sans 600, opsz 40
 }
+
+const FONT_FILES: Record<FontRole, string> = { ...DEFAULT_FONT_FILES }
 
 type FKFont = fontkit.Font
 const cache = new Map<FontRole, FKFont>()
 
+/** True when the italic face is a slanted copy of the roman (no italic file). */
+let fauxItalic = false
+
+function resolveFontFile(file: string): string {
+  return path.isAbsolute(file) ? file : path.join(process.cwd(), "assets", "fonts", file)
+}
+
+/**
+ * Swap the title / italic / kicker files (absolute or under assets/fonts/).
+ * Used by the font-comparison script and tests. Pass null to restore defaults.
+ */
+export function setCoverFontFiles(files: Partial<Record<FontRole, string>> | null, options: { fauxItalic?: boolean } = {}): void {
+  cache.clear()
+  if (files === null) {
+    Object.assign(FONT_FILES, DEFAULT_FONT_FILES)
+    fauxItalic = false
+    return
+  }
+  Object.assign(FONT_FILES, files)
+  fauxItalic = Boolean(options.fauxItalic)
+}
+
 export function coverFont(role: FontRole): FKFont {
   let font = cache.get(role)
   if (!font) {
-    const file = path.join(process.cwd(), "assets", "fonts", FONT_FILES[role])
-    font = fontkit.create(readFileSync(file)) as FKFont
+    font = fontkit.create(readFileSync(resolveFontFile(FONT_FILES[role]))) as FKFont
     cache.set(role, font)
   }
   return font
@@ -63,16 +87,23 @@ export function runsSvg(runs: TextRun[], x: number, top: number, size: number, f
     const font = coverFont(role ?? (run.italic ? "titleItalic" : "title"))
     const k = size / font.unitsPerEm
     const layout = font.layout(run.text)
+    const slant = fauxItalic && run.italic && !role
+    const runPaths: string[] = []
+    const start = pen
     for (let i = 0; i < layout.glyphs.length; i += 1) {
       const glyph = layout.glyphs[i]!
       const pos = layout.positions[i]!
       const d = glyph.path.toSVG()
       if (d) {
-        parts.push(
-          `<path d="${d}" transform="translate(${f((pen + pos.xOffset) * k)} ${f(-pos.yOffset * k)}) scale(${f(k)} ${f(-k)})"/>`,
-        )
+        const el = `<path d="${d}" transform="translate(${f((pen + pos.xOffset) * k)} ${f(-pos.yOffset * k)}) scale(${f(k)} ${f(-k)})"/>`
+        if (slant) runPaths.push(el)
+        else parts.push(el)
       }
       pen += pos.xAdvance
+    }
+    // 12° shear around the baseline at the start of the italic run (Young Serif has no italic file).
+    if (slant && runPaths.length) {
+      parts.push(`<g transform="translate(${f(start * k)} 0) skewX(-12) translate(${f(-start * k)} 0)">${runPaths.join("")}</g>`)
     }
   }
   return { svg: `<g transform="translate(${f(x)} ${f(baseline)})" fill="${fill}">${parts.join("")}</g>`, advance: pen }

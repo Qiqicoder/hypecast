@@ -37,3 +37,41 @@ test("chroma key rejects output without a magenta background", async () => {
   const input = await sharp({ create: { width: 64, height: 64, channels: 3, background: "#E7ED72" } }).png().toBuffer()
   assert.equal(await keyOutBackground(input), null)
 })
+
+import { resolveMotifProvider, motifImageModel, XAI_MOTIF_IMAGE_MODEL, GEMINI_MOTIF_IMAGE_MODEL } from "../lib/cover/motif-image"
+
+test("motif provider prefers xAI when its key is present, unless explicitly set", () => {
+  const saved = {
+    provider: process.env.COVER_MOTIF_PROVIDER,
+    image: process.env.COVER_MOTIF_IMAGE,
+    xai: process.env.XAI_API_KEY,
+    gemini: process.env.GEMINI_API_KEY,
+  }
+  const restore = () => {
+    for (const [k, v] of Object.entries({ COVER_MOTIF_PROVIDER: saved.provider, COVER_MOTIF_IMAGE: saved.image, XAI_API_KEY: saved.xai, GEMINI_API_KEY: saved.gemini })) {
+      if (v === undefined) delete process.env[k]
+      else process.env[k] = v
+    }
+  }
+  try {
+    process.env.COVER_MOTIF_IMAGE = "off"
+    assert.equal(resolveMotifProvider(), null)
+
+    delete process.env.COVER_MOTIF_IMAGE
+    delete process.env.COVER_MOTIF_PROVIDER
+    process.env.XAI_API_KEY = "test-xai"
+    process.env.GEMINI_API_KEY = "test-gemini"
+    assert.equal(resolveMotifProvider(), "xai")
+    assert.equal(motifImageModel("xai"), XAI_MOTIF_IMAGE_MODEL)
+
+    process.env.COVER_MOTIF_PROVIDER = "gemini"
+    assert.equal(resolveMotifProvider(), "gemini")
+    assert.equal(motifImageModel("gemini"), GEMINI_MOTIF_IMAGE_MODEL)
+
+    process.env.COVER_MOTIF_PROVIDER = "xai"
+    delete process.env.XAI_API_KEY
+    assert.equal(resolveMotifProvider(), null)
+  } finally {
+    restore()
+  }
+})

@@ -20,7 +20,7 @@ If the model omits a field, the pipeline fills it: the hook is clipped from the 
 
 ## 1. In one line
 
-A **bright, soft background** in 2 of Ziying's colors (a subtle Superhuman-style blend, or a flat field when that's cleaner), a **large charcoal Bodoni Moda 700 title top-left** with no shadow or outline, the small DM Sans 600 kicker `HYPECAST DAILY` plus ✳ top-right, and **one cut-paper charcoal motif** from her section 3 library in the lower part, with at most one small contrast-color object.
+A **bright, soft background** in 2 of Ziying's colors (a subtle Superhuman-style blend, or a flat field when that's cleaner), a **large charcoal Roboto Serif ExtraBold (800) title top-left** with no shadow or outline, the small DM Sans 600 kicker `HYPECAST DAILY` plus ✳ top-right, and **one cut-paper charcoal motif** from her section 3 library in the lower part, with at most one small contrast-color object.
 
 ## 2. What changed from v3
 
@@ -29,7 +29,7 @@ A **bright, soft background** in 2 of Ziying's colors (a subtle Superhuman-style
 | Dark mesh from a derived "second tier" (median L* ≈ 47-53) | Bright blend from her palette, colors at their own lightness or lighter (median L* ≈ 64-81) |
 | Cream title with a soft dark halo | Charcoal `#22221F` title, **no shadow, glow or outline** |
 | Frosted icon chips (quote-mark logo + glyph) | Removed. Cut-paper charcoal motif restored (section 3 of her guide) |
-| Fraunces | **Bodoni Moda 700**, kicker **DM Sans 600** (her guide, section 4) |
+| Fraunces / later Bodoni Moda 700 | **Roboto Serif ExtraBold 800** (2026-12-03: Bodoni hairline horizontals were too thin to read), kicker **DM Sans 600** |
 | Dark tone guard | Removed. Never darken |
 
 ## 3. Palette (her guide, section 2)
@@ -67,14 +67,14 @@ Sample backgrounds:
 
 | Role | Font | Settings |
 |---|---|---|
-| Title (hook) | **Bodoni Moda 700** | optical size 96 (display). Charcoal `#22221F`. One word may be italic (Bodoni Moda Italic 600). Line-height ≈ 0.9. Top-left. |
+| Title (hook) | **Roboto Serif ExtraBold 800** | optical size 144 (display). Charcoal `#22221F`. One word may be italic (Roboto Serif ExtraBold Italic 800). Line-height ≈ 0.9. Top-left. Low stroke contrast, sturdy horizontals (readable when the 1600 cover is shown at 400 px). Replaced Bodoni Moda 700 on 2026-12-03 after Ziying found its hairlines too thin. Comparison of Young Serif, Roboto Serif 800 and Source Serif 4 Black: `cover-art/font-compare/`. |
 | Kicker `HYPECAST DAILY` | **DM Sans 600** | uppercase, tracking +0.14em, charcoal. Takes: `HYPECAST TAKE`. |
 | Top-right ✳ | drawn mark | charcoal, as in her mocks |
 
 - **No shadow, glow, outline or stroke on any text.**
 - **Safe margin 7-9%** on all sides. Samples use 8%.
 - Title size on the 1600 px square: about 210-220 px (13-14% of the width). It's limited by the longest line fitting inside the margins.
-- Bodoni is a high-contrast face with very thin hairlines. At 96 px the hairlines thin out but the words stay readable (see contact sheet). If Ziying finds it too thin at small sizes, the fix is Bodoni Moda 700, not a shadow.
+- Bodoni Moda 700 was tried and rejected (2026-12-03 11:04 PM PT): its hairline horizontals were too thin to read. The title face is now a low-contrast heavy serif, not a shadow or outline on Bodoni.
 
 ## 6. Motif: cut-paper charcoal object (her guide, section 3)
 
@@ -107,7 +107,7 @@ Sample motif choices:
 ┌────────────────────────────────┐  margin 8% (128 px)
 │ HYPECAST DAILY              ✳  │  DM Sans 600, ~38 px
 │                                │
-│ Claude study:                  │  Bodoni Moda 700, charcoal,
+│ Claude study:                  │  Roboto Serif ExtraBold 800, charcoal,
 │ real signal?                   │  2 lines, top-left
 │                                │
 │                                │
@@ -122,7 +122,7 @@ Sample motif choices:
 │  kicker, hook,        │                          │
 │  motif                │ Google releases          │
 │                       │ MedGemma 2 for           │  episode title,
-│                       │ clinical tools           │  Bodoni Moda 700
+│                       │ clinical tools           │  Roboto Serif ExtraBold 800
 └───────────────────────┴──────────────────────────┘
 ```
 - One continuous background across both halves (no seam).
@@ -167,7 +167,7 @@ Note: an X search for image posts from podcast/newsletter accounts returned most
 |---|---|
 | Bright backgrounds from her palette, at own lightness or lighter | Dark mesh, dark vignette, tone guard |
 | Soft, subtle blend in OKLab, or a flat field | Muddy middle (Cornflower + Acid, Cornflower + Peach) |
-| Charcoal Bodoni Moda 700 title, top-left, 7-9% margin | Cream text on mid-tone, text shadow, glow, outline |
+| Charcoal Roboto Serif ExtraBold 800 title, top-left, 7-9% margin | Cream text on mid-tone, text shadow, glow, outline |
 | One cut-paper charcoal motif from her section 3 + at most one accent object | Icon chips, quote-mark chips, meaningless glyphs |
 | Object overlaps at most the last letter / period | Object covering a whole word or cut by the edge |
 | Hook about this episode, 2-5 words, ≤ 28 chars | "Hear me out.", "What if?", other generic teasers |
@@ -177,19 +177,23 @@ Note: an X search for image posts from podcast/newsletter accounts returned most
 
 - **Bright?** Yes. Background lightness L* ≈ 87 (Dec 2) and 62 (Dec 3). The v3 mesh had a median of ≈ 47-53 including its dark areas.
 - **Clean?** Yes. Two colors, fine grain, one motif, no chips.
-- **Readable?** Charcoal on the backgrounds: min 8.5:1 (Dec 2), 4.95:1 (Dec 3). At 96 px both square hooks are readable; Bodoni's hairlines get thin.
+- **Readable?** Charcoal on the backgrounds: min 8.5:1 (Dec 2), 4.95:1 (Dec 3). At 96 px both square hooks are readable. Bodoni's hairlines were later judged too thin; the title face is now Roboto Serif ExtraBold 800.
 - **Does the object mean something?** Dec 2 planet = research/far-off study: yes, and it echoes her favorite acid-planet mock. Dec 3 two armchairs = two sides on "who decides?": yes, and it echoes her orange chairs mock. The code-drawn chairs are simpler and blockier than her mock's chairs; production art from the image model should match the mock more closely.
 - **OG:** the right-side episode title is small (≈ 56 px) because the right half is only 570 px wide, and it repeats "MedGemma 2" from the left cover.
 
 
 ## Ziying approved v4 (12/3 10:23 PM PT)
-- Title weight: Bodoni Moda 700 (600 hairlines too thin at small sizes). No shadow or outline.
+- Title weight was Bodoni Moda 700 (600 hairlines too thin at small sizes). No shadow or outline.
 - Reference sample: v4-gen/out/dec2_square_1600.png (acid to sage blend with the ringed planet). She loves this one.
+
+## Title face update (12/3 11:04 PM PT)
+- Ziying: Bodoni's horizontals are still too thin, the type is hard to read; please change the face. She also asked to use Grok for motif images and what it costs.
+- Default title face is now **Roboto Serif ExtraBold 800** (+ ExtraBold Italic for the one italic word), chosen as the most legible of three OFL candidates at 400 px. The comparison (Young Serif Regular, Roboto Serif 800, Source Serif 4 Black) is at `/workspace/hypecast-notes/cover-art/font-compare/`.
 
 ## Backend implementation (pipeline-owned)
 
 - Renderer: `lib/cover/v4-renderer.ts` (`V4CoverRenderer`), registered on the seam with `registerV4CoverRenderer()` (`lib/cover/register.ts`) from the daily publish path.
 - Background: `lib/cover/background.ts` (OKLab blend, Pillow-compatible blur/resize in `lib/cover/pil.ts`, numpy-compatible seeded RNG in `lib/cover/nprng.ts`). Color rotation by date: `lib/cover/palette-rotation.ts`.
-- Text: glyph paths from bundled OFL fonts in `assets/fonts/` via fontkit (`lib/cover/text.ts`), so no system fonts are needed on Vercel.
-- Motif: one `gemini-3.1-flash-lite-image` call per episode (`lib/cover/motif-image.ts`), chroma-keyed to transparency and cached as `{id}-motif.png` (+ `{id}-motif.json` with prompt/model/style). If the call fails, quota is exhausted, or the key fails, the bundled static motif for the enum is used (`lib/cover/static-motifs.ts`). Publishing is never blocked. `COVER_MOTIF_IMAGE=off` disables model calls.
+- Text: glyph paths from bundled OFL fonts in `assets/fonts/` (Roboto Serif ExtraBold 800 + italic, DM Sans 600) via fontkit (`lib/cover/text.ts`), so no system fonts are needed on Vercel.
+- Motif: one image-model call per episode (`lib/cover/motif-image.ts`), chroma-keyed to transparency and cached as `{id}-motif.png` (+ `{id}-motif.json` with prompt/provider/model/style). Provider is `COVER_MOTIF_PROVIDER=xai|gemini`; if unset, xAI (`grok-imagine-image-2.0`, $0.04 / 1K low image) is used when `XAI_API_KEY` is set, otherwise Gemini (`gemini-3.1-flash-lite-image`). If the call fails, quota is exhausted, or the key is missing, the bundled static motif for the enum is used (`lib/cover/static-motifs.ts`). Publishing is never blocked. `COVER_MOTIF_IMAGE=off` disables model calls.
 - Exports and storage (audio bucket, plus local `data/covers`): `{id}-cover.png` 1600×1600, `{id}-thumb.png` 400×400, `{id}-og.png` 1200×630. Served by `GET /api/covers/:id?format=cover|thumb|og`.

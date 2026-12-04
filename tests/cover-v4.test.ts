@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import sharp from "sharp"
+import { existsSync } from "node:fs"
+import path from "node:path"
 import { COVER_MOTIFS, LEGACY_COVER_MOTIFS, normalizeCoverMotif } from "../lib/cover-art"
 import { layoutHook } from "../lib/cover/hook-layout"
 import { backgroundForDate } from "../lib/cover/palette-rotation"
@@ -73,4 +75,12 @@ test("v4 renderer renders cover, thumb and og with the static fallback motif", a
   const a = await r.render({ ...base, format: "cover" })
   const b = await new V4CoverRenderer({ staticOnly: true }).render({ ...base, format: "cover" })
   assert.ok(a.png.equals(b.png))
+})
+
+test("title fonts are the bundled Roboto Serif ExtraBold OFL files, not Bodoni", () => {
+  const dir = path.join(process.cwd(), "assets", "fonts")
+  assert.ok(existsSync(path.join(dir, "RobotoSerif-Cover-ExtraBold.ttf")))
+  assert.ok(existsSync(path.join(dir, "RobotoSerif-Cover-ExtraBoldItalic.ttf")))
+  assert.ok(existsSync(path.join(dir, "OFL-RobotoSerif.txt")))
+  assert.equal(existsSync(path.join(dir, "BodoniModa-Cover-Bold.ttf")), false)
 })

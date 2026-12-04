@@ -1,7 +1,11 @@
 /**
- * Motif illustration from a Gemini image model (one call per episode), cached in
+ * Motif illustration from an image model (one call per episode), cached in
  * storage as a transparent PNG. The model paints on a flat chroma-key magenta
  * background, which we remove so the v4 blend background shows through.
+ *
+ * Providers: xAI (`grok-imagine-image-2.0`) or Gemini (`gemini-3.1-flash-lite-image`).
+ * `COVER_MOTIF_PROVIDER=xai|gemini` selects one; if unset, xAI is used when
+ * `XAI_API_KEY` is present, otherwise Gemini when `GEMINI_API_KEY` is present.
  *
  * Never throws: any failure (no key, quota, timeout, bad output, failed keying)
  * returns null and the renderer uses the bundled static motif instead.
@@ -10,8 +14,34 @@ import sharp from "sharp"
 import { downloadCoverMotif, uploadCoverMotif } from "@/lib/supabase"
 import type { CoverMotif } from "@/lib/types"
 
-export const MOTIF_IMAGE_MODEL = process.env.COVER_MOTIF_IMAGE_MODEL?.trim() || "gemini-3.1-flash-lite-image"
+export type MotifImageProvider = "xai" | "gemini"
+
+export const XAI_MOTIF_IMAGE_MODEL = "grok-imagine-image-2.0"
+export const GEMINI_MOTIF_IMAGE_MODEL = "gemini-3.1-flash-lite-image"
 export const COVER_STYLE_VERSION = "v4"
+
+/** Active provider, or null when image calls are disabled / no key is set. */
+export function resolveMotifProvider(): MotifImageProvider | null {
+  if (process.env.COVER_MOTIF_IMAGE?.trim().toLowerCase() === "off") return null
+  const explicit = process.env.COVER_MOTIF_PROVIDER?.trim().toLowerCase()
+  const hasXai = Boolean(process.env.XAI_API_KEY?.trim())
+  const hasGemini = Boolean(process.env.GEMINI_API_KEY?.trim())
+  if (explicit === "xai") return hasXai ? "xai" : null
+  if (explicit === "gemini") return hasGemini ? "gemini" : null
+  if (hasXai) return "xai"
+  if (hasGemini) return "gemini"
+  return null
+}
+
+/** Model id for the active provider. `COVER_MOTIF_IMAGE_MODEL` overrides the default. */
+export function motifImageModel(provider: MotifImageProvider | null = resolveMotifProvider()): string {
+  const override = process.env.COVER_MOTIF_IMAGE_MODEL?.trim()
+  if (override) return override
+  return provider === "gemini" ? GEMINI_MOTIF_IMAGE_MODEL : XAI_MOTIF_IMAGE_MODEL
+}
+
+/** @deprecated Use motifImageModel(). Kept as a default-id alias. */
+export const MOTIF_IMAGE_MODEL = motifImageModel(resolveMotifProvider() ?? "xai")
 
 /** Magenta key color requested from the image model. */
 const KEY: [number, number, number] = [255, 0, 255]
@@ -72,8 +102,42 @@ const QUOTA_COOLDOWN_MS = 30 * 60_000
 let quotaBlockedUntil = 0
 
 export function motifImageEnabled(): boolean {
-  if (process.env.COVER_MOTIF_IMAGE?.trim().toLowerCase() === "off") return false
-  return Boolean(process.env.GEMINI_API_KEY?.trim())
+  return resolveMotifProvider() !== null
+}
+
+async function callXaiImage(prompt: string, timeoutMs: number): Promise<Buffer | null> {
+  const key = process.env.XAI_API_KEY?.trim()
+  if (!key) return null
+  motifImageStats.calls += 1
+  const model = motifImageModel("xai")
+  const res = await fetch("https://api.x.ai/v1/images/generations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+    body: JSON.stringify({
+      model,
+      prompt,
+      n: 1,
+      aspect_ratio: "1:1",
+      resolution: "1k",
+      quality: "low",
+      response_format: "b64_json",
+    }),
+    signal: AbortSignal.timeout(timeoutMs),
+  })
+  if (!res.ok) {
+    const body = await res.text().catch(() => "")
+    throw new Error(`xAI image HTTP ${res.status}: ${body.slice(0, 200)}`)
+  }
+  const json = (await res.json()) as { data?: Array<{ b64_json?: string; b64Json?: string; url?: string }> }
+  const item = json.data?.[0]
+  const b64 = item?.b64_json ?? item?.b64Json
+  if (b64) return Buffer.from(b64, "base64")
+  if (item?.url) {
+    const img = await fetch(item.url, { signal: AbortSignal.timeout(timeoutMs) })
+    if (!img.ok) throw new Error(`xAI image download HTTP ${img.status}`)
+    return Buffer.from(await img.arrayBuffer())
+  }
+  return null
 }
 
 async function callGeminiImage(prompt: string, timeoutMs: number): Promise<Buffer | null> {
@@ -81,7 +145,7 @@ async function callGeminiImage(prompt: string, timeoutMs: number): Promise<Buffe
   if (!key) return null
   motifImageStats.calls += 1
   const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MOTIF_IMAGE_MODEL)}:generateContent`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(motifImageModel("gemini"))}:generateContent`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
@@ -190,9 +254,12 @@ export async function getMotifImage(input: {
   if (cached && cached.length > 0) return { png: cached, source: "cache" }
   if (input.allowModelCall === false || !motifImageEnabled()) return null
   if (Date.now() < quotaBlockedUntil) return null
+  const provider = resolveMotifProvider()
+  if (!provider) return null
   const prompt = buildMotifPrompt(input.motif, input.accentHex)
+  const model = motifImageModel(provider)
   try {
-    const raw = await callGeminiImage(prompt, input.timeoutMs ?? 45_000)
+    const raw = provider === "xai" ? await callXaiImage(prompt, input.timeoutMs ?? 45_000) : await callGeminiImage(prompt, input.timeoutMs ?? 45_000)
     if (!raw) return null
     const keyed = await keyOutBackground(raw)
     if (!keyed) {
@@ -204,10 +271,10 @@ export async function getMotifImage(input: {
     )
     await uploadCoverMotif(
       input.episodeId,
-      Buffer.from(JSON.stringify({ model: MOTIF_IMAGE_MODEL, style: COVER_STYLE_VERSION, motif: input.motif, prompt, createdAt: new Date().toISOString() })),
+      Buffer.from(JSON.stringify({ provider, model, style: COVER_STYLE_VERSION, motif: input.motif, prompt, createdAt: new Date().toISOString() })),
       "json",
     ).catch(() => undefined)
-    return { png: keyed, source: "model", model: MOTIF_IMAGE_MODEL, prompt }
+    return { png: keyed, source: "model", model, prompt }
   } catch (error) {
     if (error instanceof Error && /HTTP 429/.test(error.message)) quotaBlockedUntil = Date.now() + QUOTA_COOLDOWN_MS
     console.warn(`Cover motif image call failed for ${input.episodeId}:`, error instanceof Error ? error.message : error)
