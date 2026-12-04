@@ -35,11 +35,34 @@ export async function forceRefreshUserToken(options: TokenCallOptions = {}): Pro
   return refreshed.accessToken
 }
 
+export async function postUserTweet(
+  text: string,
+  options: TokenCallOptions = {},
+): Promise<{ id: string; text: string }> {
+  const payload = await postWithUserToken({ text }, options, "post")
+  const id = payload.data?.id
+  if (!id) throw new Error("X post did not return an id.")
+  return { id, text }
+}
+
 export async function postUserReply(
   postId: string,
   text: string,
   options: TokenCallOptions = {},
 ): Promise<{ id: string; inReplyTo: string; text: string }> {
+  const payload = await postWithUserToken(
+    { text, reply: { in_reply_to_tweet_id: postId } },
+    options,
+    "reply",
+  )
+  return { id: payload.data?.id ?? `reply-${postId}`, inReplyTo: postId, text }
+}
+
+async function postWithUserToken(
+  body: { text: string; reply?: { in_reply_to_tweet_id: string } },
+  options: TokenCallOptions,
+  kind: "post" | "reply",
+): Promise<{ data?: { id?: string } }> {
   const fetchImpl = options.fetch ?? fetch
   const send = (token: string) =>
     fetchImpl(`${xApiBase()}/2/tweets`, {
@@ -48,7 +71,7 @@ export async function postUserReply(
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ text, reply: { in_reply_to_tweet_id: postId } }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(15_000),
     })
 
@@ -60,10 +83,9 @@ export async function postUserReply(
   }
   if (!response.ok) {
     const detail = (await response.text()).slice(0, 240)
-    throw new Error(`X reply failed (${response.status}). ${detail}`)
+    throw new Error(`X ${kind} failed (${response.status}). ${detail}`)
   }
-  const payload = (await response.json()) as { data?: { id?: string } }
-  return { id: payload.data?.id ?? `reply-${postId}`, inReplyTo: postId, text }
+  return (await response.json()) as { data?: { id?: string } }
 }
 
 async function loadOrSeed(now: Date): Promise<BotTokens> {
