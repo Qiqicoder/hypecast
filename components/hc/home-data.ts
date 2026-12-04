@@ -11,7 +11,7 @@ export function toHome(episode: DailyEpisode): HomeEpisode {
     date: episode.date,
     dateLabel: formatDate(episode.date),
     title,
-    dek: title === episode.title ? episode.subtitle : episode.title,
+    dek: title.replace(/[.?!]+$/, "").toLowerCase() === episode.title.replace(/[.?!]+$/, "").toLowerCase() ? episode.subtitle : episode.title,
     meta: stories ? `${stories} ${stories === 1 ? "story" : "stories"}` : "",
     duration: episode.durationSeconds ? formatTime(episode.durationSeconds) : "",
     theme: themeFor(episode.date),

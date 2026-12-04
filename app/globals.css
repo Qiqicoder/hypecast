@@ -272,3 +272,25 @@ audio.hypecast-player {
   transform-origin: center;
   animation: hypecast-bar 1s ease-in-out infinite;
 }
+
+/* Immersive pages (take waiting) drop the site chrome. :has() keeps it SSR-safe. */
+body:has([data-immersive]) .hc-chrome {
+  display: none;
+}
+
+/* Cover parallax. --mx/--my come from TiltCover (−0.5…0.5). */
+.hc-d1,
+.hc-d2,
+.hc-d3 {
+  transition: transform 60ms linear;
+  will-change: transform;
+}
+.hc-d1 {
+  transform: translate(calc(var(--mx, 0) * -26px), calc(var(--my, 0) * -26px));
+}
+.hc-d2 {
+  transform: translate(calc(var(--mx, 0) * 16px), calc(var(--my, 0) * 16px));
+}
+.hc-d3 {
+  transform: translate(calc(var(--mx, 0) * 30px), calc(var(--my, 0) * 30px));
+}

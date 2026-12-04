@@ -1,9 +1,9 @@
 "use client"
 
 import React from "react"
-import { AnimatePresence, motion, useReducedMotion } from "motion/react"
+import { motion, useReducedMotion } from "motion/react"
 
-export type CatMood = "queued" | "reading" | "writing" | "voicing" | "almost_ready" | "sad"
+export type CatMood = "working" | "sad"
 
 const INK = "#22221f"
 const PAPER = "#faf9f5"
@@ -11,213 +11,208 @@ const BLUE = "#668cf5"
 const ORANGE = "#f58646"
 
 /**
- * The waiting-page mascot: a flat black cat typing on a blue laptop.
- * The laptop screen changes with the job status; the cat itself stays simple.
+ * Waiting-page mascot. One-piece silhouette in the spirit of a flat black cat:
+ * - legs are pivoted at the shoulder *inside* the body, so a paw never detaches;
+ * - blinking is an eyelid sliding over a round eye, not a squashed circle;
+ * - the body breathes, the head bobs on a neck pivot, the tail morphs along its curve.
  */
-export function TypingCat({ mood }: { mood: CatMood }) {
+export function TypingCat({ mood = "working" }: { mood?: CatMood }) {
   const reduce = useReducedMotion()
-  const still = reduce || mood === "sad"
-  const loop = (duration: number, delay = 0) =>
-    still ? { duration: 0 } : { duration, delay, repeat: Infinity, repeatType: "mirror" as const, ease: "easeInOut" as const }
+  const still = Boolean(reduce) || mood === "sad"
+  const sad = mood === "sad"
 
   return (
-    <svg viewBox="0 0 360 260" className="relative z-10 h-auto w-full" role="img" aria-label="A black cat typing on a laptop">
-      {/* floor */}
-      <path d="M24 232H336" stroke={INK} strokeWidth="2" strokeLinecap="round" />
+    <svg viewBox="0 0 400 300" className="relative z-10 h-auto w-full overflow-visible" role="img" aria-label="A black cat typing on a laptop">
+      <defs>
+        {[150, 190].map((cx) => (
+          <clipPath key={cx} id={`eye-${cx}`}>
+            <circle cx={cx} cy="112" r="17" />
+          </clipPath>
+        ))}
+      </defs>
 
-      {/* tail */}
+      {/* desk */}
+      <path d="M38 262H372" stroke={INK} strokeWidth="2.5" strokeLinecap="round" />
+
+      {/* tail: the curve itself bends, not a rigid rotation */}
       <motion.path
-        d="M96 222C52 226 40 196 58 176"
         fill="none"
         stroke={INK}
-        strokeWidth="15"
+        strokeWidth="17"
         strokeLinecap="round"
-        style={{ transformOrigin: "96px 222px", transformBox: "view-box" }}
-        animate={still ? { rotate: mood === "sad" ? 8 : 0 } : { rotate: [-6, 10] }}
-        transition={loop(1.6)}
+        initial={false}
+        animate={{
+          d: still
+            ? ["M112 254C70 262 50 246 52 220C53 204 62 194 70 190"]
+            : [
+                "M112 254C70 262 50 246 52 220C53 204 62 194 70 190",
+                "M112 254C66 258 44 238 50 212C54 196 66 186 78 184",
+                "M112 254C72 264 54 250 56 226C57 212 64 202 66 196",
+              ],
+        }}
+        transition={still ? { duration: 0.6 } : { duration: 3.6, repeat: Infinity, repeatType: "mirror", ease: "easeInOut" }}
       />
 
-      {/* body */}
-      <path d="M86 230C76 198 84 160 112 146C140 134 170 146 180 176C188 200 184 222 178 230Z" fill={INK} />
-
-      {/* head group bobs a little while typing */}
+      {/* breathing body + head */}
       <motion.g
-        animate={still ? { y: mood === "sad" ? 4 : 0 } : { y: [0, -2.5] }}
-        transition={loop(0.9)}
-        style={{ transformBox: "view-box" }}
+        style={{ transformOrigin: "160px 262px", transformBox: "view-box" }}
+        animate={still ? { scaleY: 1, scaleX: 1 } : { scaleY: [1, 1.018, 1], scaleX: [1, 0.992, 1] }}
+        transition={{ duration: 3.2, repeat: still ? 0 : Infinity, ease: "easeInOut" }}
       >
-        {/* ears */}
-        <motion.g
-          style={{ transformOrigin: "114px 84px", transformBox: "view-box" }}
-          animate={mood === "sad" ? { rotate: -22 } : still ? { rotate: 0 } : { rotate: [0, 0, -10, 0] }}
-          transition={mood === "sad" || still ? { duration: 0.4 } : { duration: 3.2, repeat: Infinity, times: [0, 0.8, 0.88, 1] }}
-        >
-          <path d="M100 98L108 58L134 84Z" fill={INK} />
-          <path d="M108 72L111 62L124 80Z" fill={BLUE} />
-        </motion.g>
-        <motion.g
-          style={{ transformOrigin: "170px 84px", transformBox: "view-box" }}
-          animate={mood === "sad" ? { rotate: 22 } : { rotate: 0 }}
-          transition={{ duration: 0.4 }}
-        >
-          <path d="M156 84L184 58L188 100Z" fill={INK} />
-          <path d="M166 80L180 64L182 76Z" fill={BLUE} />
-        </motion.g>
+        {/* far leg (behind body) */}
+        <Leg shoulder={[178, 190]} paw={[222, 252]} phase={0.5} still={still} />
 
-        {/* head */}
-        <ellipse cx="144" cy="114" rx="50" ry="42" fill={INK} />
+        {/* body */}
+        <path d="M96 262C82 212 94 168 128 150C152 138 190 140 212 158C236 180 240 228 232 262Z" fill={INK} />
 
-        {/* eyes: blink + glance toward the screen */}
-        {[124, 166].map((cx) => (
+        {/* head on a neck pivot */}
+        <motion.g
+          style={{ transformOrigin: "166px 160px", transformBox: "view-box" }}
+          animate={
+            sad
+              ? { rotate: -6, y: 6 }
+              : still
+                ? { rotate: 0, y: 0 }
+                : { rotate: [0, 1.6, 0, -1.2, 0], y: [0, 1.5, 0, 1.5, 0] }
+          }
+          transition={sad || still ? { duration: 0.6 } : { duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
+        >
+          {/* ears, with a twitch now and then */}
           <motion.g
-            key={cx}
-            style={{ transformOrigin: `${cx}px 110px`, transformBox: "view-box" }}
-            animate={still ? { scaleY: mood === "sad" ? 0.55 : 1 } : { scaleY: [1, 1, 0.1, 1] }}
-            transition={still ? { duration: 0.3 } : { duration: 4.2, repeat: Infinity, times: [0, 0.9, 0.94, 1] }}
+            style={{ transformOrigin: "136px 70px", transformBox: "view-box" }}
+            animate={sad ? { rotate: -24 } : still ? { rotate: 0 } : { rotate: [0, 0, -12, 4, 0] }}
+            transition={sad || still ? { duration: 0.5 } : { duration: 4.6, repeat: Infinity, times: [0, 0.82, 0.87, 0.92, 1] }}
           >
-            <circle cx={cx} cy="110" r="14" fill={PAPER} />
-            <motion.circle
-              cx={cx + 3}
-              cy="112"
-              r="7"
-              fill={INK}
-              animate={still ? { cx: cx + 2 } : { cx: [cx + 3, cx + 6, cx + 3] }}
-              transition={still ? { duration: 0.3 } : { duration: 2.6, repeat: Infinity, ease: "easeInOut" }}
-            />
-            <circle cx={cx + 6} cy="106" r="2.4" fill={PAPER} />
+            <path d="M114 96C112 74 116 52 124 30C136 42 146 54 154 66Z" fill={INK} />
+            <path d="M126 46C130 52 136 58 140 64L124 70C123 62 124 54 126 46Z" fill={BLUE} />
           </motion.g>
-        ))}
+          <motion.g style={{ transformOrigin: "200px 70px", transformBox: "view-box" }} animate={sad ? { rotate: 24 } : { rotate: 0 }} transition={{ duration: 0.5 }}>
+            <path d="M180 66C190 52 202 40 216 30C222 50 224 72 220 94Z" fill={INK} />
+            <path d="M196 60C202 52 208 46 212 42C214 52 214 60 212 68Z" fill={BLUE} />
+          </motion.g>
 
-        {/* mouth + whiskers */}
-        <path d={mood === "sad" ? "M138 140Q145 135 152 140" : "M138 136Q145 142 152 136"} fill="none" stroke={PAPER} strokeWidth="2" strokeLinecap="round" />
-        <path d="M186 124L206 120M186 132L207 134M102 124L84 120M102 132L83 134" stroke={PAPER} strokeWidth="1.6" strokeLinecap="round" opacity="0.85" />
+          {/* head */}
+          <path d="M112 116C108 84 132 62 168 62C204 62 228 84 224 116C220 146 196 164 168 164C140 164 116 146 112 116Z" fill={INK} />
+
+          {/* eyes: round whites, pupils that glance at the screen, lids that slide down */}
+          {[150, 190].map((cx, index) => (
+            <g key={cx} clipPath={`url(#eye-${cx})`}>
+              <circle cx={cx} cy="112" r="17" fill={PAPER} />
+              <motion.circle
+                r="10.5"
+                fill={INK}
+                initial={false}
+                animate={still ? { cx: cx + 4, cy: sad ? 118 : 115 } : { cx: [cx + 5, cx + 7, cx + 5, cx + 2, cx + 5], cy: [116, 116, 115, 114, 116] }}
+                transition={still ? { duration: 0.4 } : { duration: 5, repeat: Infinity, ease: "easeInOut" }}
+              />
+              <motion.circle
+                r="3"
+                fill={PAPER}
+                initial={false}
+                animate={still ? { cx: cx + 8, cy: 109 } : { cx: [cx + 9, cx + 11, cx + 9, cx + 6, cx + 9], cy: 109 }}
+                transition={still ? { duration: 0.4 } : { duration: 5, repeat: Infinity, ease: "easeInOut" }}
+              />
+              {/* upper lid */}
+              <motion.rect
+                x={cx - 20}
+                width="40"
+                height="40"
+                fill={INK}
+                initial={false}
+                animate={
+                  sad
+                    ? { y: 78 }
+                    : still
+                      ? { y: 56 }
+                      : { y: [56, 56, 92, 56, 56, 92, 56] }
+                }
+                transition={
+                  sad || still
+                    ? { duration: 0.4 }
+                    : { duration: 5.2, repeat: Infinity, delay: index * 0.03, times: [0, 0.6, 0.64, 0.68, 0.9, 0.93, 0.97], ease: "easeInOut" }
+                }
+              />
+            </g>
+          ))}
+
+          {/* nose, mouth, whiskers */}
+          <path d="M167 128l6 0l-3 4Z" fill={BLUE} />
+          <path d={sad ? "M160 142q5 -5 10 0q5 -5 10 0" : "M160 137q5 5 10 0q5 5 10 0"} fill="none" stroke={PAPER} strokeWidth="2" strokeLinecap="round" />
+          <g stroke={PAPER} strokeWidth="1.6" strokeLinecap="round" opacity="0.75">
+            <path d="M214 128l24 -5M214 136l24 2M120 128l-22 -5M120 136l-22 2" />
+          </g>
+        </motion.g>
+
+        {/* near leg (in front of body) */}
+        <Leg shoulder={[198, 184]} paw={[246, 250]} phase={0} still={still} />
       </motion.g>
 
-      {/* laptop */}
+      {/* laptop seen from behind the lid, like across a desk */}
       <g>
-        <path d="M196 214H300L322 136H226Z" fill={BLUE} stroke={INK} strokeWidth="3" strokeLinejoin="round" />
-        <path d="M180 218H304" stroke={INK} strokeWidth="7" strokeLinecap="round" />
-        <Screen mood={mood} still={still} />
+        <path d="M200 258H366" stroke={INK} strokeWidth="9" strokeLinecap="round" />
+        <path d="M262 256L284 150C314 146 350 146 380 152L366 258Z" fill={BLUE} stroke={INK} strokeWidth="3" strokeLinejoin="round" />
+        <path d="M268 250L288 156" stroke={PAPER} strokeOpacity="0.35" strokeWidth="3" strokeLinecap="round" />
+        <motion.g
+          style={{ transformOrigin: "center", transformBox: "fill-box" }}
+          animate={still ? { rotate: 0, scale: 1 } : { rotate: [0, 90], scale: [1, 1.12, 1] }}
+          transition={still ? { duration: 0.3 } : { rotate: { duration: 5, repeat: Infinity, ease: "linear" }, scale: { duration: 1.6, repeat: Infinity, ease: "easeInOut" } }}
+        >
+          <path d="M326 186v24M314 198h24M317.5 189.5l17 17M334.5 189.5l-17 17" stroke={PAPER} strokeWidth="3.2" strokeLinecap="round" />
+        </motion.g>
       </g>
 
-      {/* paws on the keys */}
-      <motion.path
-        d="M170 176L198 206"
-        stroke={INK}
-        strokeWidth="13"
-        strokeLinecap="round"
-        style={{ transformOrigin: "170px 176px", transformBox: "view-box" }}
-        animate={still ? { rotate: 0 } : { rotate: [0, -9] }}
-        transition={loop(0.19)}
-      />
-      <motion.path
-        d="M184 172L214 202"
-        stroke={INK}
-        strokeWidth="12"
-        strokeLinecap="round"
-        style={{ transformOrigin: "184px 172px", transformBox: "view-box" }}
-        animate={still ? { rotate: 0 } : { rotate: [-9, 0] }}
-        transition={loop(0.19)}
-      />
-
-      {/* sparks */}
+      {/* typing sparks */}
       {!still ? (
         <motion.g
           stroke={ORANGE}
-          strokeWidth="3.5"
+          strokeWidth="4"
           strokeLinecap="round"
-          animate={{ opacity: [0.2, 1, 0.2], y: [2, -3, 2] }}
-          transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }}
+          animate={{ opacity: [0, 1, 0], y: [4, -4, -8] }}
+          transition={{ duration: 0.9, repeat: Infinity, ease: "easeOut" }}
         >
-          <path d="M276 118L284 106M292 124L304 118M260 114L260 101" />
+          <path d="M232 220L224 208M246 214L246 200M260 218L268 208" />
         </motion.g>
       ) : null}
     </svg>
   )
 }
 
-function Screen({ mood, still }: { mood: CatMood; still: boolean }) {
+/** A front leg: a thick stroke from a shoulder hidden inside the body to the paw, rotated at the shoulder. */
+function Leg({ shoulder, paw, phase, still }: { shoulder: [number, number]; paw: [number, number]; phase: number; still: boolean }) {
+  const [sx, sy] = shoulder
+  const [px, py] = paw
+  // a slight elbow so the limb reads as a leg, not a stick
+  const ex = sx + (px - sx) * 0.55 + 6
+  const ey = sy + (py - sy) * 0.45
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.g key={mood} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
-        {mood === "voicing" || mood === "almost_ready" ? (
-          // waveform
-          Array.from({ length: 9 }).map((_, i) => (
-            <motion.rect
-              key={i}
-              x={236 + i * 8}
-              width="4"
-              rx="2"
-              fill={PAPER}
-              animate={still ? { y: 168, height: 8 } : { y: [172, 156 + (i % 3) * 4, 172], height: [6, 30 - (i % 3) * 6, 6] }}
-              transition={{ duration: 0.7 + (i % 4) * 0.12, repeat: Infinity, ease: "easeInOut", delay: i * 0.05 }}
-            />
-          ))
-        ) : mood === "writing" ? (
-          <>
-            <motion.path
-              d="M236 152h34a6 6 0 0 1 6 6v10a6 6 0 0 1-6 6h-24l-8 7v-7h-2a6 6 0 0 1-6-6v-10a6 6 0 0 1 6-6Z"
-              fill={ORANGE}
-              animate={still ? {} : { scale: [0.85, 1, 0.85] }}
-              style={{ transformOrigin: "254px 164px", transformBox: "view-box" }}
-              transition={{ duration: 1.4, repeat: Infinity }}
-            />
-            <motion.path
-              d="M276 176h28a6 6 0 0 1 6 6v8a6 6 0 0 1-6 6h-2v6l-7-6h-19a6 6 0 0 1-6-6v-8a6 6 0 0 1 6-6Z"
-              fill={PAPER}
-              animate={still ? {} : { scale: [1, 0.85, 1] }}
-              style={{ transformOrigin: "290px 188px", transformBox: "view-box" }}
-              transition={{ duration: 1.4, repeat: Infinity }}
-            />
-          </>
-        ) : mood === "reading" ? (
-          <motion.g animate={still ? {} : { y: [0, -14] }} transition={{ duration: 1.6, repeat: Infinity, ease: "linear" }}>
-            {[0, 1, 2, 3, 4].map((i) => (
-              <rect key={i} x={238} y={152 + i * 10} width={i % 2 ? 46 : 62} height="4" rx="2" fill={PAPER} opacity={0.85} />
-            ))}
-          </motion.g>
-        ) : mood === "sad" ? (
-          <path d="M252 164l20 20M272 164l-20 20" stroke={PAPER} strokeWidth="4" strokeLinecap="round" />
-        ) : (
-          [0, 1, 2].map((i) => (
-            <motion.circle
-              key={i}
-              cx={252 + i * 14}
-              cy="172"
-              r="4"
-              fill={PAPER}
-              animate={still ? {} : { opacity: [0.3, 1, 0.3], y: [0, -4, 0] }}
-              transition={{ duration: 1, repeat: Infinity, delay: i * 0.18 }}
-            />
-          ))
-        )}
-      </motion.g>
-    </AnimatePresence>
+    <motion.g
+      style={{ transformOrigin: `${sx}px ${sy}px`, transformBox: "view-box" }}
+      animate={still ? { rotate: 0 } : { rotate: [0, -7, 0] }}
+      transition={still ? { duration: 0.3 } : { duration: 0.34, repeat: Infinity, delay: phase * 0.34, ease: "easeInOut" }}
+    >
+      <path d={`M${sx} ${sy}Q${ex} ${ey} ${px} ${py}`} fill="none" stroke={INK} strokeWidth="21" strokeLinecap="round" />
+      <path d={`M${px - 5} ${py + 2}l-1 6M${px + 1} ${py + 3}l0 6M${px + 7} ${py + 2}l1 6`} stroke={PAPER} strokeWidth="1.4" strokeLinecap="round" opacity="0.7" />
+    </motion.g>
   )
 }
 
-/** Translucent cut-paper shadows drifting behind the cat. */
-export function FloatingShapes() {
+/** Cut-paper shadows behind the cat. They breathe (scale) and drift slowly. */
+export function BreathingShapes() {
   const reduce = useReducedMotion()
   const shapes = [
-    { color: "#f58646", className: "left-[4%] top-[14%] h-[62%] w-[58%]", radius: ["46% 54% 38% 62%", "58% 42% 52% 48%"], x: [-14, 18], y: [-8, 12], r: [-10, 8], d: 11 },
-    { color: "#668cf5", className: "right-[2%] top-[4%] h-[66%] w-[52%]", radius: ["38% 62% 56% 44%", "52% 48% 40% 60%"], x: [16, -12], y: [10, -10], r: [14, -6], d: 13 },
-    { color: "#f2b295", className: "left-[26%] bottom-[2%] h-[42%] w-[46%]", radius: ["60% 40% 50% 50%", "44% 56% 60% 40%"], x: [-10, 12], y: [8, -6], r: [-4, 10], d: 15 },
+    { color: "#f58646", cls: "left-[2%] top-[10%] h-[64%] w-[56%]", r: "46% 54% 40% 60% / 52% 44% 56% 48%", d: 6.5, delay: 0 },
+    { color: "#668cf5", cls: "right-[0%] top-[2%] h-[68%] w-[52%]", r: "40% 60% 56% 44% / 46% 54% 46% 54%", d: 7.5, delay: 1.2 },
+    { color: "#e7ed72", cls: "left-[24%] bottom-[0%] h-[40%] w-[50%]", r: "58% 42% 50% 50% / 50% 60% 40% 50%", d: 8.5, delay: 2.4 },
   ]
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0">
       {shapes.map((shape, index) => (
         <motion.div
           key={index}
-          className={`absolute mix-blend-multiply ${shape.className}`}
-          style={{ background: shape.color, opacity: 0.42 }}
-          initial={{ borderRadius: shape.radius[0] }}
-          animate={
-            reduce
-              ? {}
-              : { x: shape.x, y: shape.y, rotate: shape.r, borderRadius: shape.radius }
-          }
-          transition={{ duration: shape.d, repeat: Infinity, repeatType: "mirror", ease: "easeInOut" }}
+          className={`absolute mix-blend-multiply ${shape.cls}`}
+          style={{ background: shape.color, opacity: 0.38, borderRadius: shape.r }}
+          animate={reduce ? {} : { scale: [1, 1.08, 1], x: [0, index % 2 ? -10 : 10, 0], y: [0, index % 2 ? 8 : -8, 0], rotate: [0, index % 2 ? -4 : 4, 0] }}
+          transition={{ duration: shape.d, delay: shape.delay, repeat: Infinity, ease: "easeInOut" }}
         />
       ))}
     </div>

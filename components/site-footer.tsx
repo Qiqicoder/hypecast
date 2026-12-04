@@ -1,7 +1,7 @@
 import React from "react"
 export function SiteFooter() {
   return (
-    <footer className="mx-auto w-full max-w-[1240px] px-5 md:px-10">
+    <footer className="hc-chrome mx-auto w-full max-w-[1240px] px-5 md:px-10">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line py-7 text-[12px]">
         <p>
           Created by{" "}

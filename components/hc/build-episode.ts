@@ -51,7 +51,7 @@ export function dailyToEpisode(episode: DailyEpisode, shareUrl: string | null): 
     kind: "daily",
     eyebrow: `HypeCast Daily / ${formatDate(episode.date)}`,
     title,
-    dek: title === episode.title ? episode.subtitle : episode.title,
+    dek: same(title, episode.title) ? episode.subtitle : episode.title,
     coverTitle: title,
     art: artFor(script?.coverMotif, episode.date),
     theme: themeFor(episode.date),
@@ -88,7 +88,7 @@ export function takeToEpisode(take: PublicTake): EpisodeData {
     kind: "take",
     eyebrow: `Take for @${take.handle ?? "you"}`,
     title,
-    dek: title === rawTitle ? "" : rawTitle,
+    dek: same(title, rawTitle) ? "" : rawTitle,
     coverTitle: title,
     art: artFor(take.cover_motif, id),
     theme: themeFor(id),
@@ -102,4 +102,9 @@ export function takeToEpisode(take: PublicTake): EpisodeData {
     shareUrl: take.share_url ?? null,
     timingEstimated: timed.estimated,
   }
+}
+
+function same(a: string, b: string): boolean {
+  const clean = (value: string) => value.trim().replace(/[.?!]+$/, "").toLowerCase()
+  return clean(a) === clean(b)
 }

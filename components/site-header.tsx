@@ -18,7 +18,7 @@ export function SiteHeader() {
 
   return (
     <motion.header
-      className="sticky top-0 z-30 border-b backdrop-blur-md"
+      className="hc-chrome sticky top-0 z-30 border-b backdrop-blur-md"
       style={{ borderColor: border, backgroundColor: bg }}
     >
       <div className="mx-auto flex h-[68px] max-w-[1240px] items-center gap-6 px-5 md:px-10">

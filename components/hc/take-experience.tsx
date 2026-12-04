@@ -6,13 +6,11 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { useEffect, useMemo, useState } from "react"
 import { takeToEpisode } from "@/components/hc/build-episode"
 import { EpisodeView } from "@/components/hc/episode-view"
-import { FloatingShapes, TypingCat, type CatMood } from "@/components/hc/typing-cat"
+import { BreathingShapes, TypingCat } from "@/components/hc/typing-cat"
 import type { PublicTake } from "@/lib/flash/public-take"
 
 const READY = new Set(["ready", "replied"])
 const FAILED = new Set(["failed", "skipped"])
-const STEPS = ["Queued", "Reading", "Writing", "Recording", "Ready"]
-const STEP_INDEX: Record<string, number> = { queued: 0, reading: 1, writing: 2, voicing: 3, almost_ready: 4 }
 
 // Copy from specs/07-content-design.md §3.5.
 const COPY: Record<string, [string, string]> = {
@@ -75,166 +73,96 @@ export function TakeExperience({ id, initial }: { id: string; initial: PublicTak
   )
 }
 
+/** Fake-but-honest progress: each status has a floor, and the bar creeps toward the next one. */
+const PROGRESS: Record<string, [number, number]> = {
+  queued: [6, 22],
+  reading: [24, 44],
+  writing: [46, 70],
+  voicing: [72, 90],
+  almost_ready: [92, 98],
+}
+
 export function TakeWaiting({ data, waited }: { data: PublicTake; waited: number }) {
   const reduce = useReducedMotion()
   const failed = Boolean(data.found && data.status && FAILED.has(data.status))
-  const missing = !data.found
-  const status = data.status ?? "queued"
-  const step = STEP_INDEX[status] ?? 0
-  const mood: CatMood = failed || (missing && waited >= 15_000) ? "sad" : ((status in STEP_INDEX ? status : "queued") as CatMood)
-  const [title, body] = missing
-    ? waited < 15_000
-      ? ["Looking up this take…", "One moment."]
-      : ["We can't find that take.", "The link may be wrong, or the take was removed."]
+  const gone = !data.found && waited >= 15_000
+  const status = data.status && data.status in PROGRESS ? data.status : "queued"
+  const [from, to] = PROGRESS[status]!
+  const line = !data.found
+    ? gone
+      ? "We can't find that take."
+      : "Looking up this take…"
     : failed
-      ? [data.reason === "timeout" ? REASONS.timeout! : data.reason && REASONS[data.reason] ? "We skipped this one." : "We couldn't make this take.", data.reason && data.reason !== "timeout" && REASONS[data.reason] ? REASONS[data.reason]! : "It doesn't count toward your 3 today."]
-      : COPY[status] ?? COPY.queued!
+      ? data.reason && REASONS[data.reason]
+        ? REASONS[data.reason]!
+        : "We couldn't make this take."
+      : COPY[status]![0].replace(/\.$/, "…")
 
   return (
-    <main className="mx-auto w-full max-w-[1120px] px-5 pt-10 pb-24 md:px-10 md:pt-16">
-      <div className="grid items-center gap-x-16 gap-y-6 [grid-template-areas:'head'_'cat'_'body'] md:grid-cols-[1.05fr_1fr] md:[grid-template-areas:'head_cat'_'body_cat']">
-        <div className="[grid-area:head] md:self-end">
-          <p className="hc-eyebrow">{data.handle ? `Take for @${data.handle}` : "Your take"}</p>
-          <h1 className="hc-display mt-5 text-[clamp(48px,6.6vw,92px)]">
-            {failed || (missing && waited >= 15_000) ? (
-              <>
-                A small <em>setback.</em>
-              </>
-            ) : (
-              <>
-                Good things are <em>taking shape.</em>
-              </>
-            )}
-          </h1>
+    <main data-immersive className="relative flex min-h-[100svh] flex-col items-center justify-center overflow-hidden px-5 py-10">
+      <Link href="/" className="absolute top-6 left-1/2 -translate-x-1/2 font-serif text-[22px] font-semibold tracking-[-0.06em] text-ink/80 transition-colors hover:text-ink">
+        HypeCast <span className="hc-spin text-orange">✳</span>
+      </Link>
+
+      <motion.div
+        className="relative aspect-[4/3] w-full max-w-[560px]"
+        initial={reduce ? false : { opacity: 0, scale: 0.94 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ type: "spring", stiffness: 120, damping: 18 }}
+      >
+        <BreathingShapes />
+        <div className="absolute inset-[6%_2%_0_2%]">
+          <TypingCat mood={failed || gone ? "sad" : "working"} />
         </div>
-        <div className="[grid-area:body] md:self-start">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={title}
-              initial={reduce ? false : { opacity: 0, y: 10, filter: "blur(4px)" }}
-              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-              exit={{ opacity: 0, y: -10, filter: "blur(4px)" }}
-              transition={{ duration: 0.35 }}
-            >
-              <p className="font-serif text-[26px] leading-tight">{title}</p>
-              <p className="mt-2 max-w-[42ch] text-[15px] text-muted-foreground">{body}</p>
-            </motion.div>
-          </AnimatePresence>
+      </motion.div>
 
-          {!failed && !missing ? (
-            <>
-              <Stepper step={step} />
-              <AnimatePresence mode="wait">
-                {data.eta_label ? (
-                  <motion.p
-                    key={data.eta_label}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="mt-4 text-[13px] text-muted-foreground"
-                  >
-                    {data.eta_label} <span className="text-ink/40">·</span> You can close this page. We&apos;ll reply on X when it&apos;s ready.
-                  </motion.p>
-                ) : null}
-              </AnimatePresence>
-            </>
-          ) : (
-            <div className="mt-8 flex flex-wrap items-center gap-5">
-              {failed ? <p className="w-full text-[13px] text-muted-foreground">It doesn&apos;t count toward your 3 today.</p> : null}
-              <Link href="/" className="rounded-full bg-ink px-5 py-3 text-[14px] text-paper transition-colors hover:bg-[#33332e]">
-                Daily episodes
-              </Link>
-              <Link href="/make" className="text-[14px] underline decoration-line underline-offset-4 hover:decoration-ink">
-                Make a take
-              </Link>
-            </div>
-          )}
-
-          {data.thread ? (
-            <motion.a
-              href={data.thread.url}
-              target="_blank"
-              rel="noreferrer"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="group mt-8 flex items-center gap-4 rounded-2xl bg-white p-4 ring-1 ring-line transition-shadow hover:shadow-[0_8px_30px_-12px_rgba(34,34,31,0.25)]"
-            >
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-paper">𝕏</span>
-              <span className="min-w-0">
-                <span className="hc-eyebrow block text-[10px] text-muted-foreground">Original thread · @{data.thread.author}</span>
-                <span className="mt-1 block truncate text-[14px]">{data.thread.text}</span>
-              </span>
-              <span className="ml-auto text-[18px] transition-transform duration-200 group-hover:translate-x-1 group-hover:-translate-y-1">↗</span>
-            </motion.a>
-          ) : null}
-        </div>
-
-        <div className="relative mx-auto aspect-[36/28] w-full max-w-[520px] [grid-area:cat]">
-          <FloatingShapes />
-          <motion.div
-            className="absolute inset-[8%_4%_0_4%]"
-            initial={reduce ? false : { opacity: 0, scale: 0.9, y: 16 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ type: "spring", stiffness: 140, damping: 18 }}
+      <div className="mt-6 w-full max-w-[420px] text-center">
+        <AnimatePresence mode="wait">
+          <motion.p
+            key={line}
+            className="font-serif text-[clamp(24px,3vw,30px)] leading-tight tracking-[-0.02em]"
+            initial={reduce ? false : { opacity: 0, y: 8, filter: "blur(4px)" }}
+            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+            exit={{ opacity: 0, y: -8, filter: "blur(4px)" }}
+            transition={{ duration: 0.35 }}
           >
-            <TypingCat mood={mood} />
-          </motion.div>
-        </div>
+            {line}
+          </motion.p>
+        </AnimatePresence>
+
+        {failed || gone ? (
+          <div className="mt-6 flex flex-col items-center justify-center gap-4 text-[14px]">
+            {failed ? <span className="text-muted-foreground">It doesn&apos;t count toward your 3 today.</span> : null}
+            <Link href="/" className="rounded-full bg-ink px-5 py-2.5 text-paper transition-colors hover:bg-[#33332e]">
+              Back to HypeCast
+            </Link>
+          </div>
+        ) : (
+          <>
+            <div className="relative mt-6 h-[7px] overflow-hidden rounded-full bg-[#e9e8e1]">
+              <motion.div
+                key={status}
+                className="absolute inset-y-0 left-0 rounded-full bg-[linear-gradient(90deg,#2557db,#668cf5_60%,#f58646)]"
+                initial={{ width: `${from}%` }}
+                animate={{ width: `${to}%` }}
+                transition={{ duration: 45, ease: [0.1, 0.6, 0.3, 1] }}
+              />
+              {!reduce ? (
+                <motion.div
+                  className="absolute inset-y-0 w-1/4 bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.7),transparent)]"
+                  animate={{ x: ["-100%", "400%"] }}
+                  transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
+                />
+              ) : null}
+            </div>
+            <p className="mt-3 text-[12px] text-muted-foreground">
+              {data.handle ? <span className="text-ink/70">@{data.handle}&apos;s take · </span> : null}
+              {data.eta_label ?? "Usually ready in about 2 minutes."} We&apos;ll reply on X when it&apos;s ready.
+            </p>
+          </>
+        )}
       </div>
     </main>
-  )
-}
-
-function Stepper({ step }: { step: number }) {
-  const pct = (step / (STEPS.length - 1)) * 100
-  return (
-    <div className="mt-9 max-w-[520px]">
-      <div className="relative h-5">
-        <div className="absolute top-1/2 right-2 left-2 h-[2px] -translate-y-1/2 bg-line" />
-        <motion.div
-          className="absolute top-1/2 left-2 h-[2px] -translate-y-1/2 bg-blue"
-          initial={false}
-          animate={{ width: `calc((100% - 16px) * ${pct / 100})` }}
-          transition={{ type: "spring", stiffness: 90, damping: 20 }}
-        />
-        <div className="absolute inset-0 flex items-center justify-between">
-          {STEPS.map((label, index) => {
-            const state = index < step ? "done" : index === step ? "current" : "todo"
-            return (
-              <span key={label} className="relative grid size-4 place-items-center">
-                {state === "current" ? (
-                  <motion.span
-                    className="absolute inset-[-6px] rounded-full bg-orange/25"
-                    animate={{ scale: [0.7, 1.25, 0.7], opacity: [0.8, 0, 0.8] }}
-                    transition={{ duration: 1.8, repeat: Infinity }}
-                  />
-                ) : null}
-                <motion.span
-                  layout
-                  className="relative rounded-full"
-                  initial={false}
-                  animate={{
-                    width: state === "current" ? 16 : 12,
-                    height: state === "current" ? 16 : 12,
-                    backgroundColor: state === "done" ? "#668cf5" : state === "current" ? "#f58646" : "#faf9f5",
-                    borderColor: state === "todo" ? "#b9bab2" : "rgba(0,0,0,0)",
-                  }}
-                  style={{ borderWidth: 1.5, borderStyle: "solid" }}
-                  transition={{ type: "spring", stiffness: 400, damping: 26 }}
-                />
-              </span>
-            )
-          })}
-        </div>
-      </div>
-      <div className="mt-3 flex justify-between text-[12px]">
-        {STEPS.map((label, index) => (
-          <span key={label} className={index === step ? "font-semibold text-ink" : index < step ? "text-ink/70" : "text-muted-foreground"}>
-            {label}
-          </span>
-        ))}
-      </div>
-    </div>
   )
 }
 

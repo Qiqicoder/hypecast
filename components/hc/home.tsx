@@ -64,7 +64,7 @@ export function Home({ latest, archive, notice }: { latest: HomeEpisode | null; 
             </motion.p>
           ) : null}
           <Link href={`/d/${latest.date}`} className="group block">
-            <h1 className="hc-display mt-5 text-[clamp(52px,6.4vw,96px)]">
+            <h1 className="hc-display mt-4 text-[clamp(40px,5vw,72px)]">
               {words.map((word, index) => (
                 <span key={index} className="inline-block overflow-hidden pb-[0.08em] align-bottom">
                   <motion.span
@@ -82,7 +82,7 @@ export function Home({ latest, archive, notice }: { latest: HomeEpisode | null; 
           </Link>
           {latest.dek ? (
             <motion.p
-              className="mt-6 max-w-[44ch] text-[17px] leading-relaxed text-muted-foreground"
+              className="mt-5 max-w-[44ch] text-[17px] leading-relaxed text-ink/65"
               initial={reduce ? false : { opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.35, ease }}
@@ -115,7 +115,7 @@ export function Home({ latest, archive, notice }: { latest: HomeEpisode | null; 
       {archive.length ? (
         <section className="mt-20 border-t border-line pt-10">
           <div className="mb-4 flex items-end justify-between">
-            <h2 className="hc-display text-[clamp(34px,4vw,50px)]">
+            <h2 className="hc-display text-[clamp(30px,3.4vw,44px)]">
               Previously, on <em>HypeCast.</em>
             </h2>
             <span className="hc-eyebrow text-[10px]">The archive</span>
@@ -164,7 +164,7 @@ function ArchiveRow({ episode, index }: { episode: HomeEpisode; index: number })
       <div className="min-w-0">
         <p className="hc-eyebrow text-[10px] text-ink/80">{episode.dateLabel}</p>
         <Link href={`/d/${episode.date}`}>
-          <h3 className="mt-2 font-serif text-[clamp(22px,2.6vw,32px)] leading-[1.12] tracking-[-0.03em] decoration-1 underline-offset-[6px] group-hover:underline">
+          <h3 className="mt-2 font-serif text-[clamp(21px,2.2vw,28px)] leading-[1.12] tracking-[-0.03em] decoration-1 underline-offset-[6px] group-hover:underline">
             {episode.title}
           </h3>
         </Link>

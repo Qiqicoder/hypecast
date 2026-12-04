@@ -43,11 +43,11 @@ export function CoverArt({
     >
       {variant === "full" ? (
         <>
-          <div className="hc-cover-top" style={{ fontSize: "max(8px, 2.6cqw)" }}>
+          <div className="hc-cover-top hc-d3" style={{ fontSize: "max(8px, 3cqw)" }}>
             <span>{label}</span>
             <span aria-hidden="true">✳</span>
           </div>
-          <div className="hc-cover-title" style={{ fontSize: words.join(" ").length <= 8 ? "15cqw" : words.join(" ").length <= 14 ? "13cqw" : "11cqw" }}>
+          <div className="hc-cover-title hc-d3" style={{ fontSize: words.join(" ").length <= 8 ? "14cqw" : words.join(" ").length <= 14 ? "12.5cqw" : "10.5cqw" }}>
             {words.join(" ")} {words.length ? <br /> : null}
             <em>{last}</em>
           </div>
@@ -81,8 +81,10 @@ function Art({ kind, id, thumb }: { kind: CoverArtKind; id: string; thumb: boole
     return (
       <svg className="hc-cover-art" viewBox={viewBox} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
         {filter}
-        <path className="beam" d="M286 198L81 480H446L322 195Z" fill="#faf9f5" />
-        <g filter={`url(#paper-${id})`}>
+        <g className="hc-d1">
+          <path className="beam" d="M286 198L81 480H446L322 195Z" fill="#faf9f5" />
+        </g>
+        <g className="hc-d2" filter={`url(#paper-${id})`}>
           <path d="M276 176L326 169L333 198L283 207Z" fill="#22221f" />
           <g className="chair-left" fill="#22221f">
             <path d="M42 321L126 295L156 365L181 352L202 398L105 438L83 390L62 395Z" />
@@ -104,28 +106,30 @@ function Art({ kind, id, thumb }: { kind: CoverArtKind; id: string; thumb: boole
     return (
       <svg className="hc-cover-art" viewBox={viewBox} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
         {filter}
-        <circle className="orb" cx="373" cy="325" r="108" fill="#e7ed72" />
-        <g className="cutout" filter={`url(#paper-${id})`}>
+        <g className="hc-d1">
+          <circle className="orb" cx="373" cy="325" r="108" fill="#e7ed72" />
+        </g>
+        <g className="hc-d2"><g className="cutout" filter={`url(#paper-${id})`}>
           <path d="M-20 391L67 336L155 377L183 319L225 291L243 303L222 338L243 315L259 329L242 358L270 343L282 362L243 412L186 440L110 437L48 486Z" fill="#faf9f5" />
           <path d="M290 499L282 419L318 364L328 294L342 286L353 296L351 338L365 294L382 290L390 304L374 356L397 324L415 324L421 341L396 386L405 368L425 371L430 389L399 444L399 500Z" fill="#22221f" />
-        </g>
-        <path className="spark" d="M277 251L240 271L268 283L243 308" stroke="#f58646" strokeWidth="10" fill="none" />
+        </g></g>
+        <path className="spark hc-d3" d="M277 251L240 271L268 283L243 308" stroke="#f58646" strokeWidth="10" fill="none" />
       </svg>
     )
   }
   return (
     <svg className="hc-cover-art" viewBox={viewBox} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       {filter}
-      <g className="orb">
+      <g className="hc-d2"><g className="orb">
         <ellipse cx="295" cy="352" rx="158" ry="124" fill="#668cf5" transform="rotate(-28 295 352)" />
         <ellipse cx="295" cy="352" rx="180" ry="47" fill="none" stroke="#22221f" strokeWidth="20" transform="rotate(-28 295 352)" />
         <circle cx="295" cy="352" r="75" fill="#f58646" />
         <path d="M261 321L318 337L280 384Z" fill="#faf9f5" />
-      </g>
-      <g className="cutout" fill="#22221f">
+      </g></g>
+      <g className="hc-d1"><g className="cutout" fill="#22221f">
         <path d="M70 253L79 277L105 279L84 295L89 321L68 307L45 319L52 293L32 276L59 275Z" />
         <path d="M427 201L432 217L449 219L436 229L438 246L424 236L409 242L415 227L404 215L420 214Z" />
-      </g>
+      </g></g>
     </svg>
   )
 }
