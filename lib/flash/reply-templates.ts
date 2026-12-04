@@ -38,22 +38,25 @@ export type ReplyTemplateId =
   | "bare_howto"
   | "drop_removed"
   | "drop_not_in_stack"
+  | "limit"
+  | "duplicate"
+  | "stop"
 
 export const REPLY_TEMPLATES: Record<ReplyTemplateId, string[]> = {
   r0: [
-    "@{handle} On it. Sisyphus and Fern are taking this one. Watch it come together: {url}",
-    "@{handle} Got it. Two cats, this thread, a take in the making: {url}",
+    "@{handle} On it. Your take is cooking: {url}",
+    "@{handle} Got it. This thread is becoming a take: {url}",
     "@{handle} On it — they're reading this now. Follow along live: {url}",
   ],
   r0_angle: [
     "@{handle} Got it — a take on this for {lens}. Live here: {url}",
     "@{handle} On it. A take for {lens} is coming together: {url}",
-    "@{handle} Sisyphus and Fern are taking this one for {lens}: {url}",
+    "@{handle} On it — a take for {lens} is in the works: {url}",
   ],
   r0_general: [
     "@{handle} We took the general angle on this one. Watch it come together: {url}",
     "@{handle} Couldn't lock a clear lens, so this is a general take. Live here: {url}",
-    "@{handle} Took the general angle. Sisyphus and Fern are on it: {url}",
+    "@{handle} Took the general angle. Your take is cooking: {url}",
   ],
   r0_markets: [
     "@{handle} Got it — a take on this for markets. Mechanisms, not predictions: {url}",
@@ -88,7 +91,7 @@ export const REPLY_TEMPLATES: Record<ReplyTemplateId, string[]> = {
   ],
   ready: [
     "@{handle} Ready. {min} min, every source linked: {url}",
-    "@{handle} Done. {min} min, Sisyphus and Fern, every claim links back: {url}",
+    "@{handle} Done. {min} min, every claim links back: {url}",
     "@{handle} Your take is ready. {min} min, sources on the page: {url}",
   ],
   ready_mix: [
@@ -100,15 +103,25 @@ export const REPLY_TEMPLATES: Record<ReplyTemplateId, string[]> = {
     "@{handle} Ready. A take for {lens}, {min} min, every source linked: {url}",
   ],
   bare_howto: [
-    "@{handle} Almost. Reply @HypeCastAI under a post for a quick take. Add a few words to aim it, or say 'save' to stack it (up to 5), then 'mix' for one episode.\nHow it works: {url}",
-    "@{handle} Reply under a thread with @HypeCastAI to get a take. Write 'save' or 'later' to stack it (up to 5, free), then 'mix' to compile. Add a line like 'for founders' to aim it.\nHow it works: {url}",
-    "@{handle} Almost — we need a thread. Reply @HypeCastAI under a post. Optional: add an angle, or 'save' then 'mix' to make one episode from up to 5 posts.\nHow it works: {url}",
+    "@{handle} Almost. Reply under a post and just tell me in your own words — get a take now, save it for later, or mix what you've saved. Add a line if you want a particular angle.\nHow it works: {url}",
+    "@{handle} Almost — we need a thread. Reply @HypeCastAI under a post and tell me what you want in your own words. A take now, save for later, or mix your stack. You can aim it, like for founders.\nHow it works: {url}",
+    "@{handle} Reply under a post and just tell me in your own words. I'll make a take, hold it for later, or mix what you've saved. You can still say save or mix, but you don't have to.\nHow it works: {url}",
   ],
   drop_removed: [
     "@{handle} Removed from your stack ({n}/5).\nYour page: {url}",
   ],
   drop_not_in_stack: [
     "@{handle} That one wasn't in your stack.\nYour page: {url}",
+  ],
+  limit: [
+    "@{handle} That's 3 takes today — that's the limit. Your allowance resets at midnight PT.\nYour page: {url}",
+    "@{handle} You're at today's limit of 3 takes. Come back after midnight PT and we can pick it up again.\nYour page: {url}",
+  ],
+  duplicate: [
+    "@{handle} We already made a take on this one for you. Here it is: {url}",
+  ],
+  stop: [
+    "@{handle} Got it, we won't reply to you again. Your page stays up: {url}",
   ],
 }
 

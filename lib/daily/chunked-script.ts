@@ -2,6 +2,7 @@ import { geminiScriptModelList } from "@/lib/config"
 import { coverFields } from "@/lib/cover-art"
 import { allowedUrls, dailyCta, dailyLang, dailySubtitle, hostCast, wordCount, type DailyLang } from "@/lib/daily/script"
 import { validateDraft, type DailyScript } from "@/lib/daily/generate"
+import { DAILY_BRIDGE_RULE } from "@/lib/flash/bridges"
 import { podcastFormat } from "@/lib/format"
 import type { DailyChapter, DailyStory } from "@/lib/daily/types"
 import type { ScriptLine, Speaker } from "@/lib/types"
@@ -83,7 +84,7 @@ export function plannedChapters(stories: DailyStory[]): OutlineChapter[] {
     ...stories.map((story, index) => ({
       id: `story-${index}`,
       label: story.title,
-      beats: `Fern frames the story, Sisyphus explains what is new, Fern explains why it matters and asks one clarifying or counter question, Sisyphus answers${index < stories.length - 1 ? ", then a handoff to the next story" : ""}.`,
+      beats: `Fern frames the story, Sisyphus explains what is new, Fern explains why it matters and asks one clarifying or counter question, Sisyphus answers${index < stories.length - 1 ? ", then one fixed bridge line to the next story (06 §4.5)" : ""}.`,
       targetWords: storyShare,
     })),
     { id: "connect", label: "What connects these", beats: "One shared tension, or say honestly that the picks do not share one.", targetWords: 90 },
@@ -210,7 +211,9 @@ Do not assign pro or con angles to a host. Both reach conclusions from the evide
 Sound like two people talking. No meta narration, no "today's lead is", no "there are N stories", no like-counts.
 Chapter "${chapter.id}" (${chapter.label}): ${chapter.beats}
 ${chapter.id === "open" ? `${hosts.sisyphus} opens with "Good morning. I'm ${hosts.sisyphus}." ${hosts.fern} follows with "And I'm ${hosts.fern}. This is HypeCast Daily," plus the date. Both say their own names.` : ""}
-${isLast ? `The last line of this chapter must be exactly: ${cta}` : "End with a natural handoff."}
+${isLast ? `The last line of this chapter must be exactly: ${cta}` : storyIndex != null && storyIndex < stories.length - 1 ? "End this story chapter with one fixed bridge line (see bridge rules)." : "Do not add a bridge here."}
+${storyIndex != null && storyIndex < stories.length - 1 ? DAILY_BRIDGE_RULE : ""}
+${chapter.id === "connect" ? 'This is "What connects these": give a new insight or synthesis of what links the stories, or say honestly there is none.' : ""}
 Write about ${chapter.targetWords} words (spoken). Every line has sourceUrl copied from the story URLs.
 Return JSON only: {"lines": [{"speaker": "mira"|"ren", "text": string, "sourceUrl": string}]}`
   const user = [

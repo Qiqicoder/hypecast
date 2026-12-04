@@ -5,6 +5,7 @@ import { parseScript } from "@/lib/script/parse"
 import type { Language, Script } from "@/lib/types"
 import type { ScriptSource } from "@/lib/script/generate"
 import { lensSpokenGroup, type Lens } from "@/lib/flash/angle"
+import { angleGistInstruction } from "@/lib/flash/angle-gist"
 
 const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models"
 
@@ -15,6 +16,8 @@ export async function generateFlashScript(input: {
   sources?: ScriptSource[]
   /** Lens label only. The user's angle wording is never passed to the model. */
   lens?: Lens | null
+  /** Custom lens only: internal sanitized, paraphrased gist (lib/flash/angle-gist.ts). */
+  angleGist?: string | null
   fetchImpl?: typeof fetch
   sleep?: (ms: number) => Promise<void>
 }): Promise<Script> {
@@ -55,7 +58,7 @@ export async function generateFlashScript(input: {
 }
 
 async function requestFlash(
-  input: { title: string; text: string; language: Language; sources?: ScriptSource[]; lens?: Lens | null },
+  input: { title: string; text: string; language: Language; sources?: ScriptSource[]; lens?: Lens | null; angleGist?: string | null },
   model: string,
   feedback: string,
   fetchImpl: typeof fetch,
@@ -79,6 +82,7 @@ async function requestFlash(
                 `They introduce themselves by those names. Target ${band.targetMin} to ${band.targetMax} words, about ${band.secondsMin} to ${band.secondsMax} seconds.`,
                 feedback ? `Your previous draft failed: ${feedback}` : "",
                 lensInstruction(input.lens ?? null),
+                input.lens === "custom" ? angleGistInstruction(input.angleGist) : "",
                 "Thread:",
                 input.text.slice(0, 8_000),
               ]

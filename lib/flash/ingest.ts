@@ -12,6 +12,8 @@ import { classifyAngle, type Lens } from "@/lib/flash/angle"
 import { parseMentionCommand } from "@/lib/flash/commands"
 import { includeParentInMix, mixStoriesFromStack, type MixStory } from "@/lib/flash/mix"
 import { deliverReply } from "@/lib/flash/replies"
+import { atInteractionV2Enabled } from "@/lib/flash/flags"
+import { classifyMention, type IntentResult } from "@/lib/flash/intent"
 import { renderReply, r0ForAngle, type ReplyTemplateId } from "@/lib/flash/reply-templates"
 import { dropFromStack, excerptOf, saveToStack, stackStore } from "@/lib/flash/stack"
 import { addAlert, bumpUsage, insertFlash, listFlashes, saveFlash, usageFor } from "@/lib/flash/store"
@@ -20,7 +22,9 @@ import {
   pageUrl,
   takeUrl,
   templateD1,
+  templateR0,
   templateS1,
+  templateT2,
   templateT3,
   templateT4,
   textForXReply,
@@ -58,23 +62,33 @@ export async function ingestFlash(
       createdAt: existingUser?.createdAt ?? now.toISOString(),
       unsubscribedAt: now.toISOString(),
     })
-    const sent = await sendTemplate(client, post.id, templateS1(handle, pageUrl(handle)), "s1", day, handle)
+    const stopText = atInteractionV2Enabled() ? renderReply("stop", post.id, { handle, url: pageUrl(handle) }) : templateS1(handle, pageUrl(handle))
+    const sent = await sendTemplate(client, post.id, stopText, "s1", day, handle)
     return { queued: false, replied: sent }
   }
 
   const flashes = await listFlashes()
   if (flashes.some((job) => job.mentionId === post.id)) return { queued: false, replied: false }
 
+  const v2 = atInteractionV2Enabled()
   const parsed = parseMentionCommand(post.text)
-  if (parsed.command === "save" || parsed.command === "drop" || parsed.command === "mix") {
-    return handleStackCommand(parsed.command, parsed.angleText, post, author, handle, client, now, flashes, day)
+  let resolvedIntent: IntentResult | null = null
+  if (v2) {
+    const intent = await resolveIntent(post, parsed)
+    if (intent.intent === "help") return bareHowTo(post, author, handle, client, now, flashes, day)
+    if (intent.intent === "save" || intent.intent === "remove" || intent.intent === "mix") {
+      const command = intent.intent === "save" ? "save" : intent.intent === "remove" ? "drop" : "mix"
+      return handleStackCommand(command, parsed.angleText, post, author, handle, client, now, flashes, day, intent)
+    }
+    // take_now continues below with the classified lens.
+    resolvedIntent = intent
   }
 
   if (!isReplyOrQuote(post)) {
     if (flashes.some((job) => job.xUserId === author.id && job.template === "t2")) {
       return { queued: false, replied: false }
     }
-    const sent = await sendTemplate(client, post.id, renderReply("bare_howto", post.id, { handle, url: howItWorksUrl() }), "t2", day, handle)
+    const sent = await sendTemplate(client, post.id, bareHowtoText(post.id, handle), "t2", day, handle)
     if (sent) await insertNotice(post, author, handle, "t2", now)
     return { queued: false, replied: sent }
   }
@@ -84,7 +98,7 @@ export async function ingestFlash(
     if (flashes.some((job) => job.xUserId === author.id && job.template === "t2")) {
       return { queued: false, replied: false }
     }
-    const sent = await sendTemplate(client, post.id, renderReply("bare_howto", post.id, { handle, url: howItWorksUrl() }), "t2", day, handle)
+    const sent = await sendTemplate(client, post.id, bareHowtoText(post.id, handle), "t2", day, handle)
     if (sent) await insertNotice(post, author, handle, "t2", now)
     return { queued: false, replied: sent }
   }
@@ -93,7 +107,8 @@ export async function ingestFlash(
     (job) => job.xUserId === author.id && job.conversationId === post.conversationId && countsAsTake(job),
   )
   if (prior) {
-    const sent = await sendTemplate(client, post.id, templateD1(handle, takeUrl(prior.id)), "d1", day, handle)
+    const dupText = v2 ? renderReply("duplicate", post.id, { handle, url: takeUrl(prior.id) }) : templateD1(handle, takeUrl(prior.id))
+    const sent = await sendTemplate(client, post.id, dupText, "d1", day, handle)
     return { queued: false, replied: sent }
   }
 
@@ -103,7 +118,8 @@ export async function ingestFlash(
       (job) => job.xUserId === author.id && job.template === "t3" && pacificDay(new Date(job.receivedAt)) === day,
     )
     if (alreadyTold) return { queued: false, replied: false }
-    const sent = await sendTemplate(client, post.id, templateT3(handle, pageUrl(handle)), "t3", day, handle)
+    const limitText = v2 ? renderReply("limit", post.id, { handle, url: pageUrl(handle) }) : templateT3(handle, pageUrl(handle))
+    const sent = await sendTemplate(client, post.id, limitText, "t3", day, handle)
     if (sent) await insertNotice(post, author, handle, "t3", now)
     return { queued: false, replied: sent }
   }
@@ -122,8 +138,12 @@ export async function ingestFlash(
     return { queued: false, replied: false }
   }
 
-  const angle = classifyAngle(parseMentionCommand(post.text).angleText)
-  const lens: Lens | null = angle.status === "lens" ? angle.lens : null
+  const angle = v2
+    ? resolvedIntent
+      ? { status: resolvedIntent.lens ? ("lens" as const) : resolvedIntent.lensFallback ? ("fallback" as const) : ("none" as const), lens: resolvedIntent.lens ?? undefined }
+      : { status: "none" as const, lens: undefined }
+    : ({ status: "none" } as ReturnType<typeof classifyAngle>)
+  const lens: Lens | null = angle.status === "lens" && angle.lens ? angle.lens : null
   const r0 = r0ForAngle(angle)
 
   const job: FlashJob = {
@@ -149,7 +169,7 @@ export async function ingestFlash(
       kind: "take",
       lens,
       angleFallback: angle.status === "fallback",
-      angleText: angle.status === "none" ? null : parseMentionCommand(post.text).angleText || null,
+      angleText: resolvedIntent?.lensNote ?? (angle.status === "none" ? null : parseMentionCommand(post.text).angleText || null),
       r0,
     },
   }
@@ -161,7 +181,7 @@ export async function ingestFlash(
   const ack = await deliverReply({
     client,
     mentionId: post.id,
-    text: renderReply(r0, post.id, { handle, url: takeUrl(job.id), lens }),
+    text: v2 ? renderReply(r0, post.id, { handle, url: takeUrl(job.id), lens }) : templateR0(handle, takeUrl(job.id)),
     handle,
     now,
     receivedAt: job.receivedAt,
@@ -221,6 +241,12 @@ async function readParent(post: XPost, client: XClient): Promise<ParentRead> {
   return { ok: true, post: parent, author: parent.author?.username ?? "unknown" }
 }
 
+async function resolveIntent(post: XPost, parsed: ReturnType<typeof parseMentionCommand>): Promise<IntentResult> {
+  const hasParent = isReplyOrQuote(post)
+  if (!atInteractionV2Enabled()) return { intent: "take_now", lens: null, lensNote: null, lensFallback: false, shortcut: null, source: "empty" }
+  return classifyMention(post.text, hasParent)
+}
+
 async function handleStackCommand(
   command: "save" | "drop" | "mix",
   angleText: string,
@@ -231,6 +257,7 @@ async function handleStackCommand(
   now: Date,
   flashes: FlashJob[],
   day: string,
+  intent?: IntentResult,
 ): Promise<{ queued: boolean; replied: boolean }> {
   const parentRef = post.referencedTweets?.find((ref) => ref.type === "replied_to" || ref.type === "quoted")
   const hasParent = Boolean(parentRef)
@@ -261,14 +288,20 @@ async function handleStackCommand(
       await insertNotice(post, author, handle, "t4", now)
       return { queued: false, replied: sent }
     }
-    const angle = classifyAngle(angleText)
+    const savedLens: Lens | null = intent
+      ? intent.lens
+      : (() => {
+          const a = classifyAngle(angleText)
+          return a.status === "lens" ? a.lens : null
+        })()
     const saved = await saveToStack(
       {
         xUserId: author.id,
         handle,
         post: { id: parent.post.id, url: postUrl(parent.post.id), author: parent.author, text: parent.post.text },
-        lens: angle.status === "lens" ? angle.lens : null,
-        angleText: angle.status === "lens" ? angleText : null,
+        lens: savedLens,
+        // Internal lens_note (08) for custom angles; never public.
+        angleText: savedLens ? (intent ? intent.lensNote : angleText || null) : null,
       },
       now,
     )
@@ -309,7 +342,8 @@ async function handleStackCommand(
       (job) => job.xUserId === author.id && job.template === "t3" && pacificDay(new Date(job.receivedAt)) === day,
     )
     if (alreadyTold) return { queued: false, replied: false }
-    const sent = await sendTemplate(client, post.id, templateT3(handle, page), "t3", day, handle)
+    const limitText = atInteractionV2Enabled() ? renderReply("limit", post.id, { handle, url: page }) : templateT3(handle, page)
+    const sent = await sendTemplate(client, post.id, limitText, "t3", day, handle)
     if (sent) await insertNotice(post, author, handle, "t3", now)
     return { queued: false, replied: sent }
   }
@@ -330,8 +364,10 @@ async function handleStackCommand(
     }
   }
   const stories = includeParentInMix(stack, parentStory)
-  const angle = classifyAngle(angleText)
-  const lens: Lens | null = angle.status === "lens" ? angle.lens : null
+  const angle = intent
+    ? { status: intent.lens ? "lens" : intent.lensFallback ? "fallback" : "none", lens: intent.lens }
+    : classifyAngle(angleText)
+  const lens: Lens | null = angle.status === "lens" ? (angle.lens as Lens | null) : null
   const r0: ReplyTemplateId = lens ? "mix_started_angle" : "mix_started"
 
   const job: FlashJob = {
@@ -357,7 +393,7 @@ async function handleStackCommand(
       kind: "mix",
       lens,
       angleFallback: angle.status === "fallback",
-      angleText: angle.status === "none" ? null : angleText || null,
+      angleText: intent ? intent.lensNote : angle.status === "none" ? null : angleText || null,
       r0,
       mixStories: stories,
       stackConsume: stories.filter((story) => story.fromStack).map((story) => story.postId),
@@ -384,6 +420,12 @@ async function handleStackCommand(
   return { queued: true, replied: Boolean(ack.id) }
 }
 
+function bareHowtoText(mentionId: string, handle: string): string {
+  return atInteractionV2Enabled()
+    ? renderReply("bare_howto", mentionId, { handle, url: howItWorksUrl() })
+    : templateT2(handle, howItWorksUrl())
+}
+
 async function bareHowTo(
   post: XPost,
   author: XUser,
@@ -399,7 +441,7 @@ async function bareHowTo(
   const sent = await sendTemplate(
     client,
     post.id,
-    renderReply("bare_howto", post.id, { handle, url: howItWorksUrl() }),
+    bareHowtoText(post.id, handle),
     "t2",
     day,
     handle,

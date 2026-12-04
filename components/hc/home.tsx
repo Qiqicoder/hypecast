@@ -37,6 +37,7 @@ export function Home({ latest, archive, notice }: { latest: HomeEpisode | null; 
           No episodes <em>yet.</em>
         </h1>
         <p className="mt-4 text-muted-foreground">The first HypeCast Daily lands at 9 AM PT.</p>
+        <HowItWorks />
         <QuietCta />
       </main>
     )
@@ -142,6 +143,7 @@ export function Home({ latest, archive, notice }: { latest: HomeEpisode | null; 
         </section>
       ) : null}
 
+      <HowItWorks />
       <QuietCta />
     </main>
   )
@@ -177,6 +179,31 @@ function ArchiveRow({ episode, index }: { episode: HomeEpisode; index: number })
       <span className="hidden font-mono text-[12px] text-muted-foreground tabular-nums md:block">{episode.duration}</span>
       <DockPlayButton track={episode.audioUrl ? { id: episode.id, title: episode.title, src: episode.audioUrl, href: `/d/${episode.date}` } : null} />
     </motion.li>
+  )
+}
+
+function HowItWorks() {
+  // 07 §3.2 home.how.* (04 #how, 2026-12-04 10:57 AM PT): "just say it" wording; hosts keep their names on the site.
+  const steps = [
+    "Reply to or quote any post with @HypeCastAI for a quick take.",
+    "Tell us in your own words to save a post for later, or to mix what you've saved into one episode (that uses one take). You can also just say save, later, or mix. Up to 5 saved posts, free.",
+    "Add a few words to aim it, like 'for designers' or 'for markets'. We'll label the lens; we won't quote you back.",
+    "Listen to Sisyphus and Fern — what's new, why it matters, with sources.",
+  ]
+  return (
+    <section id="how" aria-labelledby="how-title" className="mt-20 scroll-mt-20 border-t border-line pt-10">
+      <h2 id="how-title" className="hc-eyebrow">
+        How it works
+      </h2>
+      <ol className="mt-6 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+        {steps.map((step, index) => (
+          <li key={index} className="flex gap-3">
+            <span className="font-mono text-[12px] text-muted-foreground tabular-nums">{String(index + 1).padStart(2, "0")}</span>
+            <p className="text-[15px] leading-[1.5]">{step}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
   )
 }
 

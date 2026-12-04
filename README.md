@@ -80,6 +80,8 @@ Optional. Defaults are in `.env.example`.
 | `FLASH_MAX_USERS_PER_DAY` | `5` | Distinct accounts that can start a take today. Others are logged and skipped. |
 | `X_REPLIES_ENABLED` | `true` | `false` logs the reply and does not post it. |
 | `HYPECAST_PAUSED` | unset | `true` stops reads and replies, keeps the queue, and shows a site banner. |
+| `AT_INTERACTION_V2` | on | `false` / `0` / `off` restores the pre-12/4 mention behavior: keywords are ignored (every mention under a post is an instant take), no stack writes, and the legacy R0/R1/T2/T3/D1/S1 reply texts (without host names). Read per request; on Vercel change the variable and redeploy the same commit. |
+| `INTENT_CLASSIFIER_MODEL` | `grok-4-fast-non-reasoning` | xAI model for the one-call mention intent/lens classifier (spec 08). Without `XAI_API_KEY`, Gemini is used; if the call fails, the deterministic fallback applies (shortcut, else take_now / help, lens none). |
 | `DAILY_PERSONAL_ENABLED` | unset | `true` turns the next-morning personal episode back on. |
 | `RESEND_API_KEY` | unset | With `ALERT_EMAIL`, sends one cap email. Otherwise the alert is stored for `/admin`. |
 | `GEMINI_TTS_VOICE_FERN` | `Schedar` | Fern (`mira`). Even, gender-neutral. `GEMINI_TTS_VOICE_HOST` is still read as a fallback. |

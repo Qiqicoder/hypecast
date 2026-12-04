@@ -36,6 +36,7 @@ process.env.APP_URL = "http://localhost:3000"
 process.env.HYPECAST_DATA_DIR = mkdtempSync(path.join(tmpdir(), "hypecast-flash-"))
 delete process.env.HYPECAST_PAUSED
 delete process.env.X_REPLIES_ENABLED
+process.env.INTENT_CLASSIFIER = "off"
 
 const START = new Date("2026-12-02T18:00:00.000Z")
 
@@ -63,15 +64,16 @@ test("flash templates, one reply per path, and a crash does not double-post", as
     assert.equal(textForXReply(sample, handle).startsWith(`@${handle}`), false)
   }
   assert.match(templateT2(handle, url), /Automated · built by @ziying_qi$/)
-  assert.match(templateR0(handle, url), /On it\. Sisyphus and Fern are reading this thread/)
-  assert.match(templateR1(handle, readyUrl, 1), /Ready\. Sisyphus and Fern on this thread/)
+  assert.match(templateR0(handle, url), /On it\. Your take is cooking/)
+  assert.match(templateR1(handle, readyUrl, 1), /Ready\./)
+  assert.doesNotMatch(templateR1(handle, readyUrl, 1), /Sisyphus|Fern/)
   assert.match(templateR1(handle, readyUrl, 3), /That was your 3rd of 3 today\.$/)
   assert.equal(/That was your 3rd of 3 today/.test(templateR1(handle, readyUrl, 2)), false)
   assert.match(templateR1Text(handle, readyUrl), /text first, audio didn't land/)
   assert.match(templateT2(handle, url), /Almost —/)
   assert.match(templateT3(handle, url), /midnight PT —/)
   assert.match(templateT4(handle, "timeout", url), /took too long/)
-  assert.match(templateT4(handle, "failed", url), /I couldn't make a take on this one\./)
+  assert.match(templateT4(handle, "failed", url), /We couldn't make a take on this one\./)
   assert.match(templateT4(handle, "protected", url), /protected account/)
   assert.match(templateT4(handle, "deleted", url), /may have been deleted/)
   assert.match(templateT4(handle, "non_english", url), /only read English/)
@@ -101,11 +103,11 @@ test("flash templates, one reply per path, and a crash does not double-post", as
   await drain(client, at())
   const firstReplies = client.repliesFor("5001")
   assert.equal(firstReplies.length, 2)
-  // 07 §2.2 R0L variants: "take 0" is extra text, so it is read as an angle ("Your angle").
-  assert.match(firstReplies[0]!.text, /^(On it\.|Got it —|Sisyphus and Fern are taking this one for your angle)/)
+  // 08: with the classifier off, the deterministic fallback gives lens none, so "take 0" is a general take.
+  assert.match(firstReplies[0]!.text, /^(On it\.|Got it\.)/)
   assert.equal(firstReplies[0]!.text.includes("?r=1"), false)
-  // 07 §2.9 R1L-a for an angled take.
-  assert.match(firstReplies[1]!.text, /^Ready\. A take for your angle, \d+ min, every source linked:/)
+  // 07 §2.9 R1-a/b/c for a general take.
+  assert.match(firstReplies[1]!.text, /^(Ready\.|Done\.|Your take is ready\.) .*\d+ min/)
   assert.match(firstReplies[1]!.text, /\?r=1/)
   assert.equal(firstReplies[0]!.text.startsWith("@"), false)
   assert.match(firstReplies[1]!.text, /Automated · built by @ziying_qi/)
@@ -134,7 +136,7 @@ test("flash templates, one reply per path, and a crash does not double-post", as
   clock.time += 1000
   client.queue(posts[3]!)
   await pollMentions({ client, now: at() })
-  assert.match(client.repliesFor("5301")[0]!.text, /That's your 3 takes for today/)
+  assert.match(client.repliesFor("5301")[0]!.text, /That's 3 takes today — that's the limit|today's limit of 3 takes/)
   const told = client.replies.length
   clock.time += 1000
   client.posts.set("8105", root("8105", "A fifth English thread."))
@@ -147,7 +149,7 @@ test("flash templates, one reply per path, and a crash does not double-post", as
   client.queue(reply("5501", alice, "8101", "@HypeCastAI same thread"))
   await pollMentions({ client, now: at() })
   assert.equal(client.repliesFor("5501").length, 1)
-  assert.match(client.repliesFor("5501")[0]!.text, /^Already done:/)
+  assert.match(client.repliesFor("5501")[0]!.text, /We already made a take on this one/)
 
   clock.time += 1000
   client.queue(bare("5601", alice, "@HypeCastAI"))
@@ -164,7 +166,7 @@ test("flash templates, one reply per path, and a crash does not double-post", as
   client.posts.set("8200", root("8200", "Carol's thread."))
   client.queue(reply("5701", carol, "8200", "@HypeCastAI stop"))
   await pollMentions({ client, now: at() })
-  assert.match(client.repliesFor("5701")[0]!.text, /^Stopped\. I won't reply to you again/)
+  assert.match(client.repliesFor("5701")[0]!.text, /Got it, we won't reply to you again/)
   const stopped = client.replies.length
   clock.time += 1000
   client.posts.set("8201", root("8201", "Another of Carol's threads."))

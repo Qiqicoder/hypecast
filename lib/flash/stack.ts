@@ -38,6 +38,11 @@ export interface StackStore {
   insert(item: StackItem): Promise<void>
   remove(xUserId: string, postId: string): Promise<boolean>
   removeMany(xUserId: string, postIds: string[]): Promise<number>
+  /**
+   * Optional atomic capped insert (race-safe 5-item cap). When present, saveToStack uses it instead
+   * of check-then-insert.
+   */
+  insertCapped?(item: StackItem, now: Date): Promise<SaveOutcome>
 }
 
 export function expiresAtFor(savedAt: Date): string {
@@ -112,6 +117,47 @@ class SupabaseStackStore implements StackStore {
     const { error } = await this.db.from("flash_stack_items").insert(toRow(item))
     if (error && error.code !== "23505") throw new Error(`Supabase stack insert failed: ${error.message}`)
   }
+  /**
+   * Atomic save via save_flash_stack_item() (migration 010). Falls back to the plain insert when the
+   * RPC is missing (010 not applied yet): the 010 trigger still caps, and a cap rejection is
+   * reported as "full".
+   */
+  async insertCapped(item: StackItem, now: Date): Promise<SaveOutcome> {
+    const row = toRow(item)
+    const { data, error } = await this.db.rpc("save_flash_stack_item", {
+      p_id: row.id,
+      p_x_user_id: row.x_user_id,
+      p_handle: row.handle,
+      p_post_id: row.post_id,
+      p_url: row.url,
+      p_author: row.author,
+      p_excerpt: row.excerpt,
+      p_lens: row.lens,
+      p_angle_text: row.angle_text,
+      p_saved_at: row.saved_at,
+      p_expires_at: row.expires_at,
+    })
+    if (!error) {
+      const first = (Array.isArray(data) ? data[0] : data) as { result?: string; item_count?: number } | null
+      const result = first?.result
+      const count = Number(first?.item_count ?? 0)
+      if (result === "saved") return { result: "saved", count, item }
+      if (result === "already" || result === "full") return { result, count }
+      throw new Error(`Supabase stack save returned an unknown result`)
+    }
+    const missingRpc = error.code === "PGRST202" || /could not find the function/i.test(error.message ?? "")
+    if (!missingRpc) throw new Error(`Supabase stack save failed: ${error.message}`)
+    const before = await this.list(item.xUserId, now)
+    if (before.some((row) => row.postId === item.postId)) return { result: "already", count: before.length }
+    if (before.length >= STACK_MAX) return { result: "full", count: before.length }
+    const inserted = await this.db.from("flash_stack_items").insert(row)
+    if (inserted.error) {
+      if (isStackFullError(inserted.error)) return { result: "full", count: STACK_MAX }
+      if (inserted.error.code !== "23505") throw new Error(`Supabase stack insert failed: ${inserted.error.message}`)
+    }
+    const after = await this.list(item.xUserId, now)
+    return { result: "saved", count: Math.min(STACK_MAX, after.length), item }
+  }
   async remove(xUserId: string, postId: string): Promise<boolean> {
     return (await this.removeMany(xUserId, [postId])) > 0
   }
@@ -126,6 +172,10 @@ class SupabaseStackStore implements StackStore {
     if (error) throw new Error(`Supabase stack delete failed: ${error.message}`)
     return Array.isArray(data) ? data.length : 0
   }
+}
+
+function isStackFullError(error: { message?: string; details?: string | null }): boolean {
+  return /flash_stack_full/.test(`${error.message ?? ""} ${error.details ?? ""}`)
 }
 
 function bySaved(a: StackItem, b: StackItem): number {
@@ -212,9 +262,6 @@ export async function saveToStack(
   now: Date,
   store = stackStore(),
 ): Promise<SaveOutcome> {
-  const current = await store.list(input.xUserId, now)
-  if (current.some((item) => item.postId === input.post.id)) return { result: "already", count: current.length }
-  if (current.length >= STACK_MAX) return { result: "full", count: current.length }
   const item: StackItem = {
     id: crypto.randomUUID(),
     xUserId: input.xUserId,
@@ -228,9 +275,36 @@ export async function saveToStack(
     savedAt: now.toISOString(),
     expiresAt: expiresAtFor(now),
   }
-  await store.insert(item)
-  const after = await store.list(input.xUserId, now)
-  return { result: "saved", count: Math.min(STACK_MAX, after.length), item }
+  if (store.insertCapped) return store.insertCapped(item, now)
+  // Stores without an atomic insert (memory) serialize per process below.
+  return withStackLock(input.xUserId, async () => {
+    const current = await store.list(input.xUserId, now)
+    if (current.some((row) => row.postId === input.post.id)) return { result: "already", count: current.length }
+    if (current.length >= STACK_MAX) return { result: "full", count: current.length }
+    await store.insert(item)
+    const after = await store.list(input.xUserId, now)
+    return { result: "saved", count: Math.min(STACK_MAX, after.length), item }
+  })
+}
+
+/* Per-process, per-user mutex for stores that cannot insert atomically (file / memory). */
+const stackLocks = new Map<string, Promise<unknown>>()
+
+async function withStackLock<T>(xUserId: string, fn: () => Promise<T>): Promise<T> {
+  const prev = stackLocks.get(xUserId) ?? Promise.resolve()
+  let release: () => void = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const chained = prev.then(() => gate)
+  stackLocks.set(xUserId, chained)
+  await prev.catch(() => undefined)
+  try {
+    return await fn()
+  } finally {
+    release()
+    if (stackLocks.get(xUserId) === chained) stackLocks.delete(xUserId)
+  }
 }
 
 export async function dropFromStack(

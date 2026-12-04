@@ -19,6 +19,7 @@ process.env.CRON_SECRET = "test-secret"
 process.env.APP_URL = "http://localhost:3000"
 process.env.HYPECAST_DEMO_HANDLE = "alice"
 process.env.HYPECAST_DATA_DIR = mkdtempSync(path.join(tmpdir(), "hypecast-x-"))
+process.env.INTENT_CLASSIFIER = "off"
 
 const NOW = new Date("2026-12-02T15:00:00.000Z")
 
@@ -35,19 +36,19 @@ test("mention ack, daily episode, and /u/handle render", async () => {
 
   const repliesFor = (id: string) => client.replies.filter((reply) => reply.inReplyTo === id)
   assert.equal(repliesFor("2001").length, 1)
-  assert.match(repliesFor("2001")[0]!.text, /^On it\./)
+  assert.match(repliesFor("2001")[0]!.text, /^(On it|Got it)\./)
   assert.match(repliesFor("2001")[0]!.text, /\/e\//)
   assert.equal(repliesFor("2002").length, 1)
   assert.equal(repliesFor("2003").length, 1)
   assert.equal(repliesFor("2006").length, 1)
   assert.equal(repliesFor("2007").length, 1)
   assert.equal(repliesFor("2010").length, 0)
-  assert.match(repliesFor("2004")[0]!.text, /That's your 3 takes for today/)
-  assert.match(repliesFor("2004")[0]!.text, /midnight PT —/)
+  assert.match(repliesFor("2004")[0]!.text, /That's 3 takes today — that's the limit|today's limit of 3 takes/)
+  assert.match(repliesFor("2004")[0]!.text, /midnight PT/)
   assert.equal(repliesFor("2004")[0]!.text.startsWith("@alice"), false)
-  assert.match(repliesFor("2005")[0]!.text, /Already done/)
-  assert.match(repliesFor("2008")[0]!.text, /Almost —/)
-  assert.match(repliesFor("2009")[0]!.text, /Stopped\. I won't reply to you again/)
+  assert.match(repliesFor("2005")[0]!.text, /We already made a take on this one/)
+  assert.match(repliesFor("2008")[0]!.text, /just tell me in your own words|tell me what you want in your own words/)
+  assert.match(repliesFor("2009")[0]!.text, /Got it, we won't reply to you again/)
   for (const reply of client.replies) {
     assert.match(reply.text, /Automated · built by @ziying_qi/)
   }

@@ -1,3 +1,4 @@
+import { DAILY_BRIDGE_RULE } from "@/lib/flash/bridges"
 import { hasGeminiKey, geminiScriptModelList, shouldMock } from "@/lib/config"
 import { extractMainText, fetchPageHtml } from "@/lib/fetch-article"
 import { coverFields } from "@/lib/cover-art"
@@ -182,8 +183,10 @@ Do not use hype words such as revolutionary or game-changer, or filler such as "
 
 Shape:
 - Chapter "open": ${sisyphus.name} opens with "Good morning. I'm ${sisyphus.name}." ${fern.name} follows with "And I'm ${fern.name}. This is HypeCast Daily," plus the date. ${fern.name} hooks the story worth starting with; ${sisyphus.name} adds what is actually new. Do not list every story.
-- One chapter per story, id "story-0" onward, label equal to that story's title. About 6 to 8 lines is the target, not a hard rule. ${fern.name} frames the story, ${sisyphus.name} explains what is new, ${fern.name} explains why it matters and asks one clarifying or counter question, ${sisyphus.name} answers, and if another story follows, a handoff.
+- One chapter per story, id "story-0" onward, label equal to that story's title. About 6 to 8 lines is the target, not a hard rule. ${fern.name} frames the story, ${sisyphus.name} explains what is new, ${fern.name} explains why it matters and asks one clarifying or counter question, ${sisyphus.name} answers, and if another story follows, one fixed bridge line from the 06 §4.5 table, then the sting.
 - Chapter "connect", label "What connects these": 2 to 4 lines. One shared tension, or say honestly that the picks do not share one. No new facts.
+${DAILY_BRIDGE_RULE}
+- Story order: keep the stories in the order given (Ziying's editorial order wins; never re-sort).
 - Chapter "outro", label "Outro": 1 to 3 lines. The last line of the episode must be exactly the CTA sentence in the user message, including @HypeCastAI.
 
 Length: ${band.targetMin} to ${band.targetMax} words, about ${band.minutesMin} to ${band.minutesMax} minutes. Never under ${band.minWords} or over ${band.maxWords}.

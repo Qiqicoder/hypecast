@@ -9,7 +9,7 @@
   "ep.lens.custom": "Your angle",
   "ep.lens.nfa": "This is not financial advice.",
   "user.stack": "Stack · {n}/5",
-  "user.stack_empty": "No saved stories yet. Reply 'save' or 'later' under a post to add it — it doesn't use a take.",
+  "user.stack_empty": "No saved stories yet. Under a post, tell @HypeCastAI to save it for later — it doesn't use a take. You can also just say save or later.",
   "user.mix_now": "Mix now",
   "user.mix_now_hint": "Reply @HypeCastAI mix under any post to compile your stack.",
   "user.mix_now_disabled": "Save at least one story first.",

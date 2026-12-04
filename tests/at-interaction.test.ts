@@ -24,6 +24,7 @@ process.env.HYPECAST_MOCK = "1"
 process.env.APP_URL = "http://localhost:3000"
 process.env.HYPECAST_DATA_DIR = mkdtempSync(path.join(tmpdir(), "hypecast-at-"))
 delete process.env.X_REPLIES_ENABLED
+process.env.INTENT_CLASSIFIER = "off"
 
 const NOW = new Date("2026-12-04T18:00:00.000Z")
 

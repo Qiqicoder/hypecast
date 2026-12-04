@@ -161,3 +161,12 @@ export function chooseBridge(input: {
     bridge_speaker: bridgeSpeaker(input.lastSpeakerOfSegment),
   }
 }
+
+/** Prompt text listing the fixed bridge table (06 §4.5), for daily and mix script prompts. */
+export function bridgeTablePrompt(): string {
+  const row = (type: BridgeType) => `${type}: ${BRIDGE_LINES[type].map((line) => `"${line}"`).join(" / ")}`
+  return BRIDGE_TYPES.map(row).join("\n")
+}
+
+export const DAILY_BRIDGE_RULE = `Bridges between stories (06 §4.5): every story chapter except the last ends with ONE bridge line copied exactly from this fixed table, matching the relation between that story and the next. Do not invent handoff lines and do not repeat the same bridge line in one episode. The bridge is spoken by the host who did NOT say the last content line of that segment. No bridge after the last story; the next chapter is "What connects these".
+${bridgeTablePrompt()}`

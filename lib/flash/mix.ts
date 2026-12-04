@@ -8,6 +8,7 @@ import { podcastFormat } from "@/lib/format"
 import type { Script, ScriptLine, Speaker } from "@/lib/types"
 import { BRIDGE_LINES, bridgeSpeaker, bridgeTypeOf, chooseBridge, isBridgeLine, lensBridgeLine, type BridgeType } from "@/lib/flash/bridges"
 import { lensReplyLabel, lensSpokenGroup, NOT_FINANCIAL_ADVICE, type Lens } from "@/lib/flash/angle"
+import { angleGistInstruction } from "@/lib/flash/angle-gist"
 
 export interface MixStory {
   postId: string
@@ -48,6 +49,73 @@ export const MIX_WORD_BANDS: Record<number, { min: number; max: number; targetMi
   3: { min: 950, max: 1350, targetMin: 1050, targetMax: 1250 },
   4: { min: 1100, max: 1600, targetMin: 1200, targetMax: 1500 },
   5: { min: 1100, max: 1600, targetMin: 1200, targetMax: 1500 },
+}
+
+export const MIX_WORDS_PER_MINUTE = 155
+export const MIX_MAX_SECONDS = 600
+
+export function spokenWords(script: Pick<Script, "lines">): number {
+  return script.lines.reduce((sum, line) => sum + line.text.split(/\s+/).filter(Boolean).length, 0)
+}
+
+export function estimateSpokenSeconds(script: Pick<Script, "lines">): number {
+  return Math.round((spokenWords(script) / MIX_WORDS_PER_MINUTE) * 60)
+}
+
+export interface MixLength {
+  words: number
+  seconds: number
+  /** Hard ceiling: the band max, never above ~10 min (1550 words at 155 wpm). */
+  maxWords: number
+  over: boolean
+}
+
+/** Mix length check (06 §4.4): target scales with 1–5 stories, capped at about 10 minutes. */
+export function mixLength(script: Pick<Script, "lines">, storyCount: number): MixLength {
+  const band = MIX_WORD_BANDS[Math.min(5, Math.max(1, storyCount))]!
+  const capWords = Math.floor((MIX_MAX_SECONDS / 60) * MIX_WORDS_PER_MINUTE)
+  const maxWords = Math.min(band.max, capWords)
+  const words = spokenWords(script)
+  return { words, seconds: estimateSpokenSeconds(script), maxWords, over: words > maxWords }
+}
+
+/**
+ * Trim a too-long mix (06 §8 rule 6: drop back-and-forth first, keep sources). Removes unsourced
+ * middle lines of story segments, never the first line of a segment, bridges, intro, connect or
+ * outro, and keeps chapter/bridge indexes in sync. Stops once under maxWords.
+ */
+export function trimMixToLength(mix: MixScript, storyCount: number): MixScript {
+  const maxWords = mixLength(mix, storyCount).maxWords
+  const chapters = mix.chapters.map((c) => ({ ...c }))
+  const bridges = mix.bridges.map((b) => ({ ...b }))
+  const lines = mix.lines.map((l) => ({ ...l }))
+  const removed = new Set<number>()
+  const storyChapters = chapters.filter((c) => c.kind === "story")
+  const protectedIdx = new Set<number>(bridges.map((b) => b.lineIndex))
+  const candidates: number[] = []
+  storyChapters.forEach((chapter) => {
+    const end = nextChapterStart(chapters, chapter, lines.length)
+    for (let i = chapter.lineStart + 2; i < end; i += 1) {
+      if (protectedIdx.has(i)) continue
+      if (lines[i]!.sourceUrl) continue
+      candidates.push(i)
+    }
+  })
+  // Remove from the end of segments backwards so each segment loses its later exchanges first.
+  candidates.sort((a, b) => b - a)
+  const count = () => lines.reduce((sum, l, i) => (removed.has(i) ? sum : sum + l.text.split(/\s+/).filter(Boolean).length), 0)
+  for (const i of candidates) {
+    if (count() <= maxWords) break
+    removed.add(i)
+  }
+  if (!removed.size) return mix
+  const mapIndex = (index: number) => index - [...removed].filter((r) => r < index).length
+  return {
+    ...mix,
+    lines: lines.filter((_, i) => !removed.has(i)),
+    chapters: chapters.map((c) => ({ ...c, lineStart: mapIndex(c.lineStart) })),
+    bridges: bridges.map((b) => ({ ...b, lineIndex: mapIndex(b.lineIndex) })),
+  }
 }
 
 export function mixStoriesFromStack(items: StackItem[]): MixStory[] {
@@ -138,7 +206,7 @@ export function buildMixScript(input: {
   if (n > 1) lines.push({ speaker: "ren", text: "We'll start with the one that's easiest to see in a day's work." })
 
   stories.forEach((story, index) => {
-    chapters.push({ id: `story-${index + 1}`, kind: "story", title: storyTitle(story, index), lineStart: lines.length })
+    chapters.push({ id: `story-${index + 1}`, kind: "story", title: segmentChapterTitle(storyTitle(story, index), lens, story.lens), lineStart: lines.length })
     const segmentLens = lens ?? story.lens
     lines.push({ speaker: "mira", text: `So the story goes like this. ${storySummary(story)}`, ...src(story) })
     lines.push({ speaker: "ren", text: `What's actually new is the part the post itself shows, not the headline around it.`, ...src(story) })
@@ -205,6 +273,19 @@ export function buildMixScript(input: {
     chapters,
     bridges,
   }
+}
+
+/**
+ * 06 §7.3: with no whole-mix lens, each segment carries the label saved with that story.
+ * Label only ("For designers" / "Your angle"); never the user's wording.
+ */
+export function segmentChapterTitle(title: string, mixLens: Lens | null, storyLens: Lens | null): string {
+  if (mixLens || !storyLens) return title
+  return `${title} · ${segmentLensLabel(storyLens)}`
+}
+
+export function segmentLensLabel(lens: Lens): string {
+  return lens === "custom" ? "Your angle" : `For ${lens}`
 }
 
 function possessive(group: string): string {
@@ -353,7 +434,7 @@ export { bridgeSpeaker }
 
 const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models"
 
-function mixSystem(storyCount: number, lens: Lens | null): string {
+function mixSystem(storyCount: number, lens: Lens | null, options: { gist?: string | null; shorter?: boolean } = {}): string {
   const format = podcastFormat()
   const band = MIX_WORD_BANDS[Math.min(5, Math.max(1, storyCount))]!
   const group = lens ? lensSpokenGroup(lens) : null
@@ -372,9 +453,10 @@ unrelated: ${BRIDGE_LINES.unrelated.map((l) => `"${l}"`).join(" / ")}
 Do not add a bridge after the last story.`
     : "One story: no bridges and no What connects these."
 }
-Length: ${band.targetMin} to ${band.targetMax} spoken words (stay between ${band.min} and ${band.max}).
+Length: ${band.targetMin} to ${band.targetMax} spoken words (stay between ${band.min} and ${band.max}).${options.shorter ? ` The previous draft was too long: write at most ${band.targetMax} spoken words. Cut back-and-forth exchanges, keep every source.` : ""}
 Sources: each factual line cites that story's own URL in "sourceUrl". Never borrow another story's evidence. Do not invent numbers or quotes.
 Never quote a user's angle wording.${lens === "custom" ? ' Refer to the lens only as "from this angle" or "your angle".' : ""}
+${lens === "custom" ? angleGistInstruction(options.gist) : ""}
 ${lens === "markets" ? 'Markets: mechanisms only. No price predictions, buy/sell advice or target prices. Do not write "This is not financial advice."; it is added separately.' : ""}
 The outro ends with exactly: "${MIX_CTA} ${MIX_SAVE_CTA}"
 Return JSON: {"title": string, "cover_hook": string, "cover_motif": string, "lines": [{"speaker": "mira"|"ren", "text": string, "chapter": "intro"|"story-1"…|"connect"|"outro", "sourceUrl"?: string}]}.`
@@ -384,6 +466,10 @@ export async function generateMixScript(input: {
   handle: string
   stories: MixStory[]
   lens: Lens | null
+  /** Internal paraphrased gist of a custom angle. */
+  gist?: string | null
+  /** Ask for a shorter draft (one length retry). */
+  shorter?: boolean
   fetchImpl?: typeof fetch
 }): Promise<MixScript> {
   if (!hasGeminiKey() && !input.fetchImpl) throw new Error("GEMINI_API_KEY is not set.")
@@ -403,7 +489,7 @@ export async function generateMixScript(input: {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY ?? "" },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: mixSystem(stories.length, input.lens) }] },
+          systemInstruction: { parts: [{ text: mixSystem(stories.length, input.lens, { gist: input.gist, shorter: input.shorter }) }] },
           contents: [
             {
               role: "user",
@@ -461,7 +547,14 @@ function parseMixResponse(raw: string, stories: MixStory[], lens: Lens | null): 
     if (lineStart < 0) continue
     const kind: MixChapter["kind"] = id === "intro" ? "intro" : id === "connect" ? "connect" : id === "outro" ? "outro" : "story"
     const storyIndex = kind === "story" ? Number(id.split("-")[1]) - 1 : -1
-    const title = kind === "intro" ? "Intro" : kind === "connect" ? "What connects these" : kind === "outro" ? "Outro" : storyTitle(stories[storyIndex]!, storyIndex)
+    const title =
+      kind === "intro"
+        ? "Intro"
+        : kind === "connect"
+          ? "What connects these"
+          : kind === "outro"
+            ? "Outro"
+            : segmentChapterTitle(storyTitle(stories[storyIndex]!, storyIndex), lens, stories[storyIndex]!.lens)
     chapters.push({ id, kind, title, lineStart })
   }
   chapters.sort((a, b) => a.lineStart - b.lineStart)
