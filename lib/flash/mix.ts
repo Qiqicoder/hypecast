@@ -463,7 +463,7 @@ unrelated: ${BRIDGE_LINES.unrelated.map((l) => `"${l}"`).join(" / ")}
 Do not add a bridge after the last story. The bridge is the last line of the segment; the recap follows the last story.`
     : "One story: no bridges."
 }
-Length: ${band.targetMin} to ${band.targetMax} spoken words (stay between ${band.min} and ${band.max}), about ${Math.round(band.targetMin / 155)} to ${Math.round(band.targetMax / 155)} minutes.${options.shorter ? ` The previous draft was too long: write at most ${band.targetMax} spoken words. Cut back-and-forth exchanges, keep every source and every named product.` : ""}
+Length: ${band.targetMin} to ${band.targetMax} spoken words (stay between ${band.min} and ${band.max}), about ${Math.round(band.targetMin / 155)} to ${Math.round(band.targetMax / 155)} minutes. Budget: opener about 60 words, each story segment about ${Math.round((band.targetMin + band.targetMax) / 2 / storyCount * 0.75)} words (8 to 12 lines, 1 to 3 sentences each), recap about 80 words, sign-off about 35 words. A draft under ${band.min} words is rejected, so go deeper on each story: the concrete names and numbers, at least one viewpoint from the replies or related posts, and what it means for the audience.${options.shorter ? ` The previous draft was too long: write at most ${band.targetMax} spoken words. Cut back-and-forth exchanges, keep every source and every named product.` : ""}
 Sources: each factual line lists the research source ids it draws on in "sourceIds". A story segment uses that story's own sources (ids starting "S1" for story 1, "S2" for story 2, …) and does not borrow another story's evidence. Do not invent numbers or quotes.
 Never quote a user's angle wording.${lenses.includes("custom") ? ' Refer to a custom lens only as "from this angle" or "your angle".' : ""}
 ${lenses.includes("markets") ? 'Markets: mechanisms only. No price predictions, buy/sell advice or target prices. Do not write "This is not financial advice."; it is added separately.' : ""}
@@ -498,8 +498,18 @@ export async function generateMixScript(input: {
   }))
   let lastError = "Mix script failed."
   // One script call, plus one retry only if it failed or came back invalid (latency budget).
+  // The retry uses the same primary model unless a fallback is set explicitly: the built-in
+  // fallback (gemini-2.5-flash) now returns 404 for this key.
   const models = geminiScriptModelList()
-  const attempts = [models[0]!, models[1] ?? models[0]!]
+  // Show scripts use a stronger model by default (measured Dec 4 on Ziying's 3-post mix:
+  // gemini-3-flash-preview 852 words in 21 s; flash-lite 419–566 words, under the 4–6 min band).
+  // The retry uses the regular script model.
+  const showModel = process.env.SHOW_SCRIPT_MODEL?.trim() || "gemini-3-flash-preview"
+  const explicitFallback = process.env.GEMINI_FALLBACK_MODELS?.trim() ? models[1] : undefined
+  const retryModel = explicitFallback ?? models[0]!
+  const attempts = [showModel, retryModel === showModel ? models[0]! : retryModel]
+  const errors: string[] = []
+  let shortDraft: MixScript | null = null
   for (const model of attempts) {
     try {
       const response = await fetchImpl(`${GEMINI_ENDPOINT}/${model}:generateContent`, {
@@ -540,12 +550,27 @@ export async function generateMixScript(input: {
         angleTexts: input.stories.map((story) => story.angleText),
       })
       if (!check.ok) throw new Error(`Mix script check failed: ${check.problems.join("; ")}`)
+      if (shortDraft && spokenWords(shortDraft) > spokenWords(mix)) return shortDraft
+      const words = spokenWords(mix)
+      const band = MIX_WORD_BANDS[Math.min(5, Math.max(1, stories.length))]!
+      // Too short is "invalid" (one retry with feedback); the second draft is kept as written.
+      if (words < band.min && model === attempts[0] && errors.length === 0) {
+        errors.push(`${model}: too short (${words} words)`)
+        console.error(`[mix-script] attempt 1 too short: ${words} words`)
+        input = { ...input, feedback: `The draft was ${words} spoken words; the minimum is ${band.min} and the target is ${band.targetMin} to ${band.targetMax}. Expand each story segment.` }
+        shortDraft = mix
+        continue
+      }
       return mix
     } catch (error) {
       lastError = error instanceof Error ? error.message : "Mix script failed."
+      errors.push(`${model}: ${lastError}`)
+      console.error(`[mix-script] attempt ${errors.length} failed: ${lastError.slice(0, 300)}`)
+      if (input.feedback === undefined && /check failed/i.test(lastError)) input = { ...input, feedback: lastError.slice(0, 400) }
     }
   }
-  throw new Error(lastError)
+  if (shortDraft) return shortDraft
+  throw new Error(errors.join(" | ").slice(0, 600) || lastError)
 }
 
 /** Timeout for the one script call (default 75 s). */

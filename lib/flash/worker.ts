@@ -396,7 +396,7 @@ async function markReady(job: FlashJob, client: XClient, now: Date): Promise<voi
   await consumeStack(job)
   job.status = "ready"
   job.template = "t1"
-  job.readyAt = job.readyAt ?? now.toISOString()
+  job.readyAt = job.readyAt ?? new Date().toISOString()
   await saveFlash(job)
   await sendReady(job, client, now)
 }
@@ -431,7 +431,7 @@ async function finishSkipped(job: FlashJob, client: XClient, now: Date, reason: 
   job.status = "skipped"
   job.template = "t4"
   job.cachedText.reason = reason
-  job.readyAt = job.readyAt ?? now.toISOString()
+  job.readyAt = job.readyAt ?? new Date().toISOString()
   await saveFlash(job)
   await sendNotice(job, client, now, reason)
 }
@@ -440,7 +440,7 @@ async function finishFailed(job: FlashJob, client: XClient, now: Date, reason: F
   job.status = "failed"
   job.template = "t4"
   job.cachedText.reason = reason
-  job.readyAt = job.readyAt ?? now.toISOString()
+  job.readyAt = job.readyAt ?? new Date().toISOString()
   await saveFlash(job)
   await sendNotice(job, client, now, reason)
 }
