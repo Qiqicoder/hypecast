@@ -1,7 +1,5 @@
-import { readFile } from "node:fs/promises"
-import path from "node:path"
 import { decodeAudioToWav, encodeWavToCbrMp3 } from "@/lib/audio/concat"
-import { canonicalWav, concatWav, pcmToWav, wavDurationSeconds, wavInfo } from "@/lib/audio/wav"
+import { canonicalWav, pcmToWav, wavDurationSeconds, wavInfo } from "@/lib/audio/wav"
 import { podcastFormat } from "@/lib/format"
 import { loadMusicPack, PACK_MIX } from "@/lib/audio/music-pack"
 import { buildMixedWav, type TimelinePart } from "@/lib/audio/timeline"
@@ -27,7 +25,6 @@ export interface SpeechGroup {
   lineEnd: number
 }
 
-const dbToGain = (value: number) => Math.pow(10, value / 20)
 
 /**
  * Apply a gain envelope to a 16-bit mono WAV. `points` are [seconds, gain] breakpoints,
