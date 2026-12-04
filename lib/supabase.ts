@@ -21,6 +21,14 @@ export function audioBucket(): string {
   return process.env.SUPABASE_AUDIO_BUCKET?.trim() || "hypecast-audio"
 }
 
+export async function downloadStorageObject(objectPath: string): Promise<Buffer | null> {
+  const supabase = getSupabase()
+  if (!supabase) return null
+  const { data, error } = await supabase.storage.from(audioBucket()).download(objectPath)
+  if (error || !data) return null
+  return Buffer.from(await data.arrayBuffer())
+}
+
 export async function mirrorJob(job: Job, audio?: Buffer): Promise<void> {
   const supabase = getSupabase()
   if (!supabase) return
@@ -85,6 +93,37 @@ export async function downloadMirroredAudio(id: string): Promise<Buffer | null> 
   const { data, error } = await supabase.storage.from(audioBucket()).download(`${id}.mp3`)
   if (error || !data) return null
   return Buffer.from(await data.arrayBuffer())
+}
+
+export async function uploadEpisodeCover(id: string, svg: string): Promise<void> {
+  const supabase = getSupabase()
+  const { mkdir, writeFile } = await import("node:fs/promises")
+  const path = await import("node:path")
+  const { dataDir } = await import("@/lib/paths")
+  const file = path.join(dataDir(), "covers", `${id}.svg`)
+  await mkdir(path.dirname(file), { recursive: true })
+  await writeFile(file, svg)
+  if (!supabase) return
+  const uploaded = await supabase.storage.from(audioBucket()).upload(`${id}-cover.svg`, Buffer.from(svg), {
+    contentType: "image/svg+xml",
+    upsert: true,
+  })
+  if (uploaded.error) throw new Error(`Supabase cover upload failed: ${uploaded.error.message}`)
+}
+
+export async function downloadEpisodeCover(id: string): Promise<string | null> {
+  const { readFile } = await import("node:fs/promises")
+  const path = await import("node:path")
+  const { dataDir } = await import("@/lib/paths")
+  try {
+    return await readFile(path.join(dataDir(), "covers", `${id}.svg`), "utf8")
+  } catch {
+    const supabase = getSupabase()
+    if (!supabase) return null
+    const { data, error } = await supabase.storage.from(audioBucket()).download(`${id}-cover.svg`)
+    if (error || !data) return null
+    return await data.text()
+  }
 }
 
 export async function uploadEpisodeAudio(id: string, audio: Buffer, version?: string): Promise<void> {

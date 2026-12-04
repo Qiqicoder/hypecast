@@ -30,10 +30,25 @@ export function byteConcat(segments: Buffer[], pause: Buffer | null): Buffer {
   return Buffer.concat(parts)
 }
 
-async function resolveFfmpeg(): Promise<string | null> {
+async function ffmpegStaticPath(): Promise<string | null> {
+  try {
+    const { createRequire } = await import("node:module")
+    const required = createRequire(path.join(process.cwd(), "package.json"))("ffmpeg-static")
+    return typeof required === "string" && required.length > 0 ? required : null
+  } catch {
+    return null
+  }
+}
+
+export async function resolveFfmpeg(): Promise<string | null> {
   if (ffmpegPath !== undefined) return ffmpegPath
   if (process.env.FFMPEG_PATH?.trim()) {
     ffmpegPath = process.env.FFMPEG_PATH.trim()
+    return ffmpegPath
+  }
+  const bundled = await ffmpegStaticPath()
+  if (bundled) {
+    ffmpegPath = bundled
     return ffmpegPath
   }
   try {
@@ -43,6 +58,52 @@ async function resolveFfmpeg(): Promise<string | null> {
     ffmpegPath = null
   }
   return ffmpegPath
+}
+
+/** Decode an MP3 bed, or pass a WAV through, as 24 kHz mono PCM. */
+export async function decodeAudioToWav(audio: Buffer): Promise<Buffer | null> {
+  if (audio.subarray(0, 4).toString("ascii") === "RIFF") return audio
+  const ffmpeg = await resolveFfmpeg()
+  if (!ffmpeg) return null
+  const dir = await mkdtemp(path.join(os.tmpdir(), "hypecast-bed-"))
+  try {
+    const input = path.join(dir, "in.bin")
+    const out = path.join(dir, "out.wav")
+    await writeFile(input, audio)
+    await execFileAsync(ffmpeg, ["-y", "-i", input, "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", out], {
+      timeout: 30_000,
+      maxBuffer: 16 * 1024 * 1024,
+    })
+    return await readFile(out)
+  } catch (error) {
+    console.error("Bed decode failed", error)
+    return null
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+/** Constant-bitrate MP3 so players can seek without a VBR header. */
+export async function encodeWavToCbrMp3(wav: Buffer): Promise<Buffer | null> {
+  const ffmpeg = await resolveFfmpeg()
+  if (!ffmpeg) return null
+  const dir = await mkdtemp(path.join(os.tmpdir(), "hypecast-mp3-"))
+  try {
+    const input = path.join(dir, "in.wav")
+    const out = path.join(dir, "out.mp3")
+    await writeFile(input, wav)
+    await execFileAsync(
+      ffmpeg,
+      ["-y", "-i", input, "-c:a", "libmp3lame", "-b:a", "128k", "-write_xing", "0", out],
+      { timeout: 60_000, maxBuffer: 16 * 1024 * 1024 },
+    )
+    return await readFile(out)
+  } catch (error) {
+    console.error("MP3 encode failed, keeping WAV", error)
+    return null
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 }
 
 async function concatWithFfmpeg(bin: string, segments: Buffer[], pause: Buffer | null): Promise<Buffer> {

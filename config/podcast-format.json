@@ -1,0 +1,53 @@
+{
+  "hosts": {
+    "pro": {
+      "id": "mira",
+      "name": "Fern",
+      "voice": "Schedar",
+      "personality": "Fern is unhurried and logical, and the stronger storyteller. Fern makes the case in plain language, names what happened before the argument, and does not rush the ending."
+    },
+    "con": {
+      "id": "ren",
+      "name": "Sisyphus",
+      "voice": "Sadaltager",
+      "personality": "Sisyphus knows AI and tech deeply and speaks in a calm tone. Sisyphus pushes back on cost, evidence, and failure modes without sneering."
+    }
+  },
+  "voices": {
+    "pro": "Schedar",
+    "con": "Sadaltager",
+    "why": "Gemini's prebuilt voices publish a style label, not a gender. Kore (Firm) and Puck (Upbeat) read as a female/male pair, so they are no longer the defaults. Schedar (Even) fits Fern's unhurried storytelling. Sadaltager (Knowledgeable) fits Sisyphus's calm technical pushback. The two styles are distinct, and neither label is a gender."
+  },
+  "lengths": {
+    "flash": {
+      "secondsMin": 75,
+      "secondsMax": 120,
+      "minWords": 180,
+      "maxWords": 320,
+      "targetMin": 200,
+      "targetMax": 280
+    },
+    "daily": {
+      "minutesMin": 8,
+      "minutesMax": 10,
+      "minWords": 1100,
+      "maxWords": 1700,
+      "targetMin": 1200,
+      "targetMax": 1500
+    }
+  },
+  "tts": {
+    "dailyMaxCalls": 4,
+    "flashMaxCalls": 1,
+    "maxAttempts": 8,
+    "maxChunkChars": 4500,
+    "retryDelaysMs": [5000, 15000, 30000]
+  },
+  "mix": {
+    "introGain": 0.22,
+    "stingGain": 0.35,
+    "outroGain": 0.2,
+    "duck": 0.85,
+    "fadeMs": 40
+  }
+}

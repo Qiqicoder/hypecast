@@ -1,3 +1,4 @@
+import { podcastFormat } from "@/lib/format"
 import type { LlmProviderId, TtsProviderId } from "@/lib/types"
 
 export function hasGeminiKey(): boolean {
@@ -43,11 +44,11 @@ export function geminiTtsFallbackModel(): string {
 }
 
 export function geminiVoiceHost(): string {
-  return process.env.GEMINI_TTS_VOICE_HOST?.trim() || "Kore"
+  return podcastFormat().hosts.pro.voice
 }
 
 export function geminiVoiceSkeptic(): string {
-  return process.env.GEMINI_TTS_VOICE_SKEPTIC?.trim() || "Puck"
+  return podcastFormat().hosts.con.voice
 }
 
 export function scriptModel(): string {

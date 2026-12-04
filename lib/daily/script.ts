@@ -1,3 +1,4 @@
+import { podcastFormat } from "@/lib/format"
 import type { Script } from "@/lib/types"
 import type { DailyStory, DailyStoryInput } from "@/lib/daily/types"
 
@@ -23,6 +24,21 @@ export function selectStories(input: DailyStoryInput[], fallback: boolean): Dail
   return stories
 }
 
+export type DailyLang = "en" | "zh"
+
+export function dailyLang(value: unknown): DailyLang {
+  return value === "zh" ? "zh" : "en"
+}
+
+export function hostCast(): { pro: string; con: string } {
+  const format = podcastFormat()
+  return { pro: format.hosts.pro.name, con: format.hosts.con.name }
+}
+
+export function dailyCta(lang: DailyLang = "en"): string {
+  return lang === "zh" ? "想做一期自己的，在任意帖子下回复 @HypeCastAI。" : "Reply @HypeCastAI under any thread."
+}
+
 export function dailySubtitle(date: string, count: number): string {
   const noun = count === 1 ? "story" : "stories"
   return `HypeCast Daily · ${shortDate(date)} · ${count} ${noun}`
@@ -32,7 +48,14 @@ export function dailyOgTitle(title: string, date: string): string {
   return `${title} — HypeCast Daily, ${shortDate(date).replace(/, \d{4}$/, "")}`
 }
 
-export function wordCount(script: Script): number {
+export function wordCount(script: Script, lang: DailyLang = "en"): number {
+  if (lang === "zh") {
+    return script.lines.reduce((sum, line) => {
+      const han = line.text.match(/\p{Script=Han}/gu)?.length ?? 0
+      const rest = line.text.replace(/\p{Script=Han}/gu, " ").split(/\s+/).filter(Boolean).length
+      return sum + han + rest
+    }, 0)
+  }
   return script.lines
     .map((line) => line.text)
     .join(" ")

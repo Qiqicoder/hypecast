@@ -62,6 +62,11 @@ export interface DailyEpisode {
   readyAt: string | null
   claimedAt: string | null
   voicedAt: string | null
+  lang: "en" | "zh"
+  slug: string | null
+  isSample: boolean
+  durationSeconds: number | null
+  coverUrl: string | null
   pendingStage: PendingStage | null
   pendingTitle: string
   pendingSubtitle: string
@@ -72,4 +77,6 @@ export interface DailyEpisode {
   pendingError: string | null
   pendingClaimedAt: string | null
   pendingVoicedAt: string | null
+  pendingDurationSeconds: number | null
+  pendingCoverUrl: string | null
 }

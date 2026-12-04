@@ -6,6 +6,7 @@ import {
   geminiVoiceSkeptic,
   hasGeminiKey,
 } from "@/lib/config"
+import { podcastFormat } from "@/lib/format"
 import type { Script, ScriptLine } from "@/lib/types"
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
@@ -37,6 +38,70 @@ export function dialogueLine(line: ScriptLine): string {
   return `${speaker}: ${line.text}\n`
 }
 
+export function speechChars(lines: ScriptLine[]): number {
+  return lines.reduce((sum, line) => sum + dialogueLine(line).length, 0)
+}
+
+/** Chapter-aligned groups. One multi-speaker call per group, never more than maxCalls. */
+export function groupScriptForSpeech(
+  lines: ScriptLine[],
+  chapters: { lineStart: number }[],
+  maxCalls = podcastFormat().tts.dailyMaxCalls,
+  maxChars = podcastFormat().tts.maxChunkChars,
+): ScriptLine[][] {
+  const slices = chapterSlices(lines, chapters)
+  const pieces: ScriptLine[][] = []
+  for (const slice of slices) {
+    if (speechChars(slice) <= maxChars) {
+      pieces.push(slice)
+      continue
+    }
+    let current: ScriptLine[] = []
+    let size = 0
+    for (const line of slice) {
+      const piece = dialogueLine(line).length
+      if (current.length && size + piece > maxChars) {
+        pieces.push(current)
+        current = []
+        size = 0
+      }
+      current.push(line)
+      size += piece
+    }
+    if (current.length) pieces.push(current)
+  }
+  if (!pieces.length) return [lines]
+  if (speechChars(lines) <= maxChars) return [lines]
+  const groups = pieces.map((piece) => piece.slice())
+  const cap = Math.max(1, maxCalls)
+  while (groups.length > cap) {
+    let best = 0
+    let bestSize = Number.POSITIVE_INFINITY
+    for (let index = 0; index < groups.length - 1; index += 1) {
+      const size = speechChars(groups[index]!) + speechChars(groups[index + 1]!)
+      if (size < bestSize) {
+        best = index
+        bestSize = size
+      }
+    }
+    groups.splice(best, 2, [...groups[best]!, ...groups[best + 1]!])
+  }
+  return groups
+}
+
+function chapterSlices(lines: ScriptLine[], chapters: { lineStart: number }[]): ScriptLine[][] {
+  if (!chapters.length) return [lines]
+  const starts = [...chapters].sort((a, b) => a.lineStart - b.lineStart)
+  const slices: ScriptLine[][] = []
+  for (let index = 0; index < starts.length; index += 1) {
+    const start = Math.max(0, starts[index]!.lineStart)
+    const end = starts[index + 1]?.lineStart ?? lines.length
+    const slice = lines.slice(start, end)
+    if (slice.length) slices.push(slice)
+  }
+  return slices.length ? slices : [lines]
+}
+
 export async function synthesizeGeminiEpisode(script: Script, fetchImpl: FetchLike = fetch): Promise<Buffer> {
   if (!hasGeminiKey()) throw new Error("GEMINI_API_KEY is not set.")
   const chunks = chunkScript(script)
@@ -59,6 +124,58 @@ export async function synthesizeGeminiEpisode(script: Script, fetchImpl: FetchLi
   return wavs.length === 1 ? wavs[0]! : concatWav(wavs)
 }
 
+export interface SpeechBudget {
+  maxCalls?: number
+  maxAttempts?: number
+  fetchImpl?: FetchLike
+  sleep?: (ms: number) => Promise<void>
+}
+
+/** One multi-speaker call per group. 429/503 retries share one attempt budget. */
+export async function synthesizeGeminiGroups(groups: ScriptLine[][], budget: SpeechBudget = {}): Promise<Buffer[]> {
+  if (!hasGeminiKey()) throw new Error("GEMINI_API_KEY is not set.")
+  const format = podcastFormat()
+  const maxCalls = budget.maxCalls ?? format.tts.dailyMaxCalls
+  const maxAttempts = budget.maxAttempts ?? format.tts.maxAttempts
+  const fetchImpl = budget.fetchImpl ?? fetch
+  const sleep = budget.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)))
+  let attempts = 0
+  let model = geminiTtsModel()
+  let delayIndex = 0
+  const speak = async (lines: ScriptLine[]): Promise<Buffer> => {
+    while (true) {
+      if (attempts >= maxAttempts) throw new Error("TTS attempt budget spent.")
+      attempts += 1
+      try {
+        return await speakChunk(lines, model, fetchImpl)
+      } catch (error) {
+        if (isLengthError(error)) throw error
+        const canRetry = shouldFallback(error) && attempts < maxAttempts
+        if (canRetry && delayIndex < format.tts.retryDelaysMs.length) {
+          await sleep(format.tts.retryDelaysMs[delayIndex] ?? 0)
+          delayIndex += 1
+          if (delayIndex >= format.tts.retryDelaysMs.length && model !== geminiTtsFallbackModel()) {
+            model = geminiTtsFallbackModel()
+          }
+          continue
+        }
+        if (canRetry && model !== geminiTtsFallbackModel()) {
+          model = geminiTtsFallbackModel()
+          continue
+        }
+        throw clarifyGeminiError(error)
+      }
+    }
+  }
+  const buffers: Buffer[] = []
+  for (const lines of groups.slice(0, maxCalls)) {
+    if (!lines.length) continue
+    buffers.push(await speak(lines))
+  }
+  if (!buffers.length) throw new Error("Gemini returned no audio.")
+  return buffers
+}
+
 /** One call for the whole episode. Split only after a length error, and stop at `maxCalls`. */
 export async function synthesizeGeminiEpisodeBudget(
   script: Script,
@@ -75,6 +192,7 @@ export async function synthesizeGeminiEpisodeBudget(
     try {
       return await speakChunk(lines, current, fetchImpl)
     } catch (error) {
+      if (isLengthError(error)) throw error
       if (current !== geminiTtsFallbackModel() && shouldFallback(error) && calls < maxCalls) {
         model = geminiTtsFallbackModel()
         calls += 1

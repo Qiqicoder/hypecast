@@ -1,6 +1,9 @@
+import { deliverAudio } from "@/lib/audio/deliver"
 import { shouldMock } from "@/lib/config"
-import { audioCap, isEnglishText, pacificDay } from "@/lib/flash/limits"
+import { podcastFormat } from "@/lib/format"
+import { audioCap, contentLanguage, pacificDay } from "@/lib/flash/limits"
 import { deliverReply, secondReplyAllowed } from "@/lib/flash/replies"
+import { generateFlashScript } from "@/lib/flash/generate"
 import { buildFlashScript } from "@/lib/flash/script"
 import { bumpUsage, claimFlash, listFlashes, saveFlash, usageFor } from "@/lib/flash/store"
 import {
@@ -14,9 +17,9 @@ import {
 } from "@/lib/flash/templates"
 import type { CachedPost, FlashJob } from "@/lib/flash/types"
 import { writeEpisodeAudio } from "@/lib/jobs/store"
-import { generateScript } from "@/lib/script/generate"
 import { uploadEpisodeAudio } from "@/lib/supabase"
 import { synthesizeEpisode } from "@/lib/tts/episode"
+import { synthesizeGeminiEpisodeBudget } from "@/lib/tts/gemini"
 import { createXClient } from "@/lib/x/client"
 import { postUrl } from "@/lib/x/fixture"
 import { getUserById } from "@/lib/x/store"
@@ -105,10 +108,12 @@ async function readThread(job: FlashJob, client: XClient): Promise<void> {
     job.cachedText.reason = "protected"
     return
   }
-  if (!isEnglishText(root.text)) {
+  const language = contentLanguage(root.text)
+  if (!language) {
     job.cachedText.reason = "non_english"
     return
   }
+  job.cachedText.language = language
   const replies = await client.searchConversation(job.conversationId, 10)
   job.cachedText.root = toCached(root)
   job.cachedText.replies = replies.slice(0, 10).map(toCached)
@@ -120,17 +125,11 @@ async function writeScript(job: FlashJob): Promise<void> {
   job.status = "writing"
   const sources = sourcesOf(job)
   const title = job.cachedText.root?.text.slice(0, 80) ?? "this thread"
+  const language = job.cachedText.language === "zh" ? "zh" : "en"
+  const thread = sources.map((source) => `${source.author}: ${source.text}`).join("\n")
   job.cachedText.script = shouldMock()
-    ? buildFlashScript({ title, sources })
-    : await generateScript({
-        title,
-        text: `Write a 130 to 170 word take. The host calls herself Hype and the skeptic calls himself Hold on.\n${sources
-          .map((source) => `${source.author}: ${source.text}`)
-          .join("\n")}`,
-        language: "en",
-        mock: false,
-        sources,
-      })
+    ? buildFlashScript({ title, sources, language })
+    : await generateFlashScript({ title, text: thread, language, sources })
   await saveFlash(job)
 }
 
@@ -145,10 +144,14 @@ async function voice(job: FlashJob, now: Date): Promise<void> {
   job.status = "voicing"
   await saveFlash(job)
   try {
-    const audio = await synthesizeEpisode(job.cachedText.script, shouldMock())
-    await writeEpisodeAudio(job.id, audio)
-    await uploadEpisodeAudio(job.id, audio)
+    const spoken = shouldMock()
+      ? await synthesizeEpisode(job.cachedText.script, true)
+      : await synthesizeGeminiEpisodeBudget(job.cachedText.script, podcastFormat().tts.flashMaxCalls)
+    const delivered = await deliverAudio(spoken)
+    await writeEpisodeAudio(job.id, delivered.audio)
+    await uploadEpisodeAudio(job.id, delivered.audio)
     job.cachedText.audioUrl = `/api/episodes/${job.id}/audio`
+    job.cachedText.durationSeconds = delivered.durationSeconds
     job.status = "almost_ready"
     await saveFlash(job)
     await bumpUsage(day, (row) => {

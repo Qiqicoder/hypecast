@@ -20,6 +20,7 @@ export interface PublicTake {
   thread?: { author: string; text: string; url: string }
   script?: { title: string; lines: PublicLine[] }
   audio_url?: string
+  duration_seconds?: number
   transcript_only?: boolean
   reason?: FailReason
   share_url?: string
@@ -77,6 +78,7 @@ export function toPublicTake(job: FlashJob | null): PublicTake {
   if (!failed && job.cachedText.transcriptOnly) payload.transcript_only = true
   else if (!failed && (job.status === "ready" || job.status === "replied" || job.status === "almost_ready")) {
     payload.audio_url = job.cachedText.audioUrl || `/api/episodes/${job.id}/audio`
+    if (job.cachedText.durationSeconds) payload.duration_seconds = job.cachedText.durationSeconds
   }
   if (failed && reason) payload.reason = reason
   if (terminal) payload.share_url = takeUrl(job.id)
