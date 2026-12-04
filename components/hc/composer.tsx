@@ -2,7 +2,7 @@
 
 import React from "react"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
 interface Parsed {
   url: string
@@ -36,7 +36,13 @@ function parse(raw: string): { links: Parsed[]; invalid: string[]; duplicates: n
   return { links, invalid, duplicates }
 }
 
-export function Composer() {
+export interface StoryHint {
+  title: string
+  /** An X post about this story, when the Daily has one. Otherwise the chip opens an X search. */
+  post: string | null
+}
+
+export function Composer({ hints = [] }: { hints?: StoryHint[] }) {
   const reduce = useReducedMotion()
   const [draft, setDraft] = useState("")
   const [focused, setFocused] = useState(false)
@@ -45,6 +51,14 @@ export function Composer() {
   const [copied, setCopied] = useState(false)
   const area = useRef<HTMLTextAreaElement | null>(null)
   const parsed = useMemo(() => parse(draft), [draft])
+
+  // Grow with the content, including links added from the suggestion chips.
+  useEffect(() => {
+    const node = area.current
+    if (!node) return
+    node.style.height = "auto"
+    node.style.height = `${Math.min(320, node.scrollHeight)}px`
+  }, [draft])
   const ready = parsed.links.length > 0 && parsed.invalid.length === 0 && parsed.links.length <= MAX
 
   const submit = () => {
@@ -115,8 +129,6 @@ export function Composer() {
               setDraft(event.target.value)
               setError(null)
               setSubmitted(null)
-              event.target.style.height = "auto"
-              event.target.style.height = `${Math.min(320, event.target.scrollHeight)}px`
             }}
             onKeyDown={(event) => {
               if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) submit()
@@ -185,19 +197,66 @@ export function Composer() {
 
         <div className="mt-3 flex items-center justify-between gap-4 px-2 text-[12px] text-muted-foreground">
           <p>No account. No history. Just a link to your take.</p>
-          <button
-            type="button"
-            className="underline decoration-line underline-offset-4 hover:text-ink"
-            onClick={() => {
-              setDraft("https://x.com/HypeCastAI/status/1866000000000000001\nhttps://x.com/ziying_qi/status/1866000000000000002")
-              setError(null)
-              setSubmitted(null)
-              area.current?.focus()
-            }}
-          >
-            Try sample links
-          </button>
         </div>
+        {hints.length ? (
+          <div className="mt-7">
+            <p className="px-2 text-[11px] font-semibold tracking-[0.14em] text-ink/50 uppercase">From today&apos;s Daily</p>
+            <ul className="mt-3 flex flex-wrap gap-2">
+              {hints.map((hint, index) => {
+                const added = Boolean(hint.post && parsed.links.some((link) => hint.post!.includes(link.id)))
+                const body = (
+                  <>
+                    <span className="max-w-[34ch] truncate">{hint.title}</span>
+                    <span
+                      className={`grid size-5 shrink-0 place-items-center rounded-full text-[11px] transition-colors ${
+                        added ? "bg-cobalt text-white" : "bg-ink/5 text-ink/60 group-hover:bg-ink group-hover:text-paper"
+                      }`}
+                      aria-hidden="true"
+                    >
+                      {hint.post ? (added ? "✓" : "+") : "↗"}
+                    </span>
+                  </>
+                )
+                const cls =
+                  "group inline-flex cursor-pointer items-center gap-2 rounded-full bg-white py-2 pr-2 pl-4 text-[13px] ring-1 ring-line transition-[box-shadow,transform,background-color] duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_24px_-14px_rgba(34,34,31,0.5)] hover:ring-ink/25 active:translate-y-0 active:scale-[0.97]"
+                return (
+                  <motion.li
+                    key={hint.title}
+                    initial={reduce ? false : { opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.25 + index * 0.05, duration: 0.4 }}
+                  >
+                    {hint.post ? (
+                      <button
+                        type="button"
+                        className={`${cls} ${added ? "ring-cobalt/40" : ""}`}
+                        title="Add this post"
+                        onClick={() => {
+                          if (added) return
+                          setDraft((value) => (value.trim() ? `${value.trim()}\n${hint.post}` : hint.post!))
+                          setError(null)
+                          setSubmitted(null)
+                        }}
+                      >
+                        {body}
+                      </button>
+                    ) : (
+                      <a
+                        className={cls}
+                        href={`https://x.com/search?q=${encodeURIComponent(hint.title)}&f=top`}
+                        target="_blank"
+                        rel="noreferrer"
+                        title="Find a thread about this on X, then reply @HypeCastAI there"
+                      >
+                        {body}
+                      </a>
+                    )}
+                  </motion.li>
+                )
+              })}
+            </ul>
+          </div>
+        ) : null}
         <AnimatePresence>
           {error ? (
             <motion.p role="alert" initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: [6, -4, 2, 0] }} exit={{ opacity: 0 }} className="mt-3 px-2 text-[13px] text-destructive">
