@@ -170,7 +170,9 @@ export async function ingestFlash(
     cachedText: {
       kind: "take",
       lens,
+      lenses: lensesFor(lens, resolvedIntent),
       angleFallback: angle.status === "fallback",
+      // Internal lens_note (08): kept whenever the user gave an angle. Never public.
       angleText: resolvedIntent?.lensNote ?? (angle.status === "none" ? null : parseMentionCommand(post.text).angleText || null),
       r0,
     },
@@ -183,7 +185,7 @@ export async function ingestFlash(
   const ack = await deliverReply({
     client,
     mentionId: post.id,
-    text: v2 ? renderReply(r0, post.id, { handle, url: takeUrl(job.id), lens }) : templateR0(handle, takeUrl(job.id)),
+    text: v2 ? renderReply(r0, post.id, { handle, url: takeUrl(job.id), lens, lenses: job.cachedText.lenses ?? null }) : templateR0(handle, takeUrl(job.id)),
     handle,
     now,
     receivedAt: job.receivedAt,
@@ -245,7 +247,7 @@ async function readParent(post: XPost, client: XClient): Promise<ParentRead> {
 
 async function resolveIntent(post: XPost, parsed: ReturnType<typeof parseMentionCommand>): Promise<IntentResult> {
   const hasParent = isReplyOrQuote(post)
-  if (!atInteractionV2Enabled()) return { intent: "take_now", lens: null, lensNote: null, lensFallback: false, shortcut: null, source: "empty" }
+  if (!atInteractionV2Enabled()) return { intent: "take_now", lens: null, lenses: [], lensNote: null, lensFallback: false, shortcut: null, source: "empty", mixRequested: false }
   return classifyMention(post.text, hasParent)
 }
 
@@ -395,6 +397,7 @@ async function handleStackCommand(
       kind: "mix",
       lens,
       angleFallback: angle.status === "fallback",
+      lenses: lensesFor(lens, intent),
       angleText: intent ? intent.lensNote : angle.status === "none" ? null : angleText || null,
       r0,
       mixStories: stories,
@@ -406,7 +409,7 @@ async function handleStackCommand(
   const ack = await deliverReply({
     client,
     mentionId: post.id,
-    text: renderReply(r0, post.id, { handle, url: takeUrl(job.id), n: stories.length, lens }),
+    text: renderReply(r0, post.id, { handle, url: takeUrl(job.id), n: stories.length, lens, lenses: job.cachedText.lenses ?? null }),
     handle,
     now,
     receivedAt: job.receivedAt,
@@ -551,4 +554,11 @@ async function sendAlertEmail(message: string): Promise<void> {
       text: message,
     }),
   }).catch((error: unknown) => console.error("Alert email failed", error))
+}
+
+/** Up to two lenses for the job: the classifier's list when it has them, else the single lens. */
+function lensesFor(lens: Lens | null, intent: IntentResult | null | undefined): Lens[] {
+  const list = (intent?.lenses ?? []).filter((l) => l)
+  if (lens && !list.includes(lens)) list.unshift(lens)
+  return list.slice(0, 2)
 }

@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server"
+import { after, NextResponse } from "next/server"
 import { pollMentions } from "@/lib/x/poll"
 import { cronAuthorized } from "@/lib/x/cron"
 
@@ -22,6 +22,7 @@ async function run(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
   const started = Date.now()
+  kicked = false
   const passes = []
   try {
     while (true) {
@@ -38,11 +39,26 @@ async function run(request: Request) {
   }
 }
 
+/**
+ * Latency budget (mention → ready < 10 min, target < 5): start the worker as soon as a poll pass
+ * queues a job instead of waiting for the next worker cron tick. Registered with after() so the
+ * kick survives the poll response. The worker route accepts the request and keeps running until
+ * maxDuration even if this caller stops waiting.
+ */
 function kickWorker(origin: string) {
   const secret = process.env.CRON_SECRET?.trim()
   if (!secret) return
-  void fetch(`${origin}/api/cron/flash-worker`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${secret}` },
-  }).catch((error: unknown) => console.error("flash-worker kick failed", error))
+  if (kicked) return
+  kicked = true
+  after(async () => {
+    try {
+      await fetch(`${origin}/api/cron/flash-worker`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${secret}` },
+      })
+    } catch {
+      console.error("flash-worker kick failed")
+    }
+  })
 }
+let kicked = false

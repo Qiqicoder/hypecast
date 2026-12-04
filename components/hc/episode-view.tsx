@@ -191,7 +191,9 @@ export function EpisodeView({
           </motion.h1>
           <p className="mt-3 flex flex-wrap items-center justify-center gap-2 text-[14px] font-medium text-cobalt md:justify-start">
             <span>{episode.eyebrow}</span>
-            <LensChip lens={episode.lens ?? null} />
+            {(episode.lenses?.length ? episode.lenses : [episode.lens ?? null]).map((lens, index) => (
+              <LensChip key={`${lens ?? "none"}-${index}`} lens={lens} />
+            ))}
           </p>
           {episode.dek ? <p className="mx-auto mt-4 hidden max-w-[46ch] text-[16px] leading-relaxed text-ink/70 md:mx-0 md:block">{episode.dek}</p> : null}
 

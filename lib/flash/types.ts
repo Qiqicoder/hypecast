@@ -61,6 +61,12 @@ export interface FlashCache {
   kind?: "take" | "mix"
   /** Public lens label. Never the user's wording. */
   lens?: import("@/lib/flash/angle").Lens | null
+  /** Up to two lens labels, primary first (08 §3.2). */
+  lenses?: import("@/lib/flash/angle").Lens[]
+  /** Research gathered before writing (posts, replies, related posts, images, articles). */
+  research?: import("@/lib/flash/research").JobResearch
+  /** Every source used, for the episode Sources list. */
+  sources?: import("@/lib/flash/research").EpisodeSource[]
   /** The angle text was unclear/off-topic/unsafe, so a general take was made. */
   angleFallback?: boolean
   /** Internal script input only. Never returned by public APIs. */
@@ -71,6 +77,11 @@ export interface FlashCache {
   mixStories?: import("@/lib/flash/mix").MixStory[]
   /** Mix only: chapter marks by line index. */
   chapters?: import("@/lib/flash/mix").MixChapter[]
+  /** Music parts placed on the delivered audio (intro / sting / outro), for verification. */
+  music?: Array<{ kind: string; start_seconds: number; end_seconds: number }>
+  ttsCalls?: number
+  /** Stage timestamps (ISO) for latency tracking: claimed, read, researched, scripted, voiced, mixed, ready. */
+  stageTimings?: Record<string, string>
   /** Mix only: stack post ids to clear once the mix succeeds. */
   stackConsume?: string[]
 }

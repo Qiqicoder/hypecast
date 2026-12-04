@@ -20,12 +20,12 @@
   },
   "lengths": {
     "flash": {
-      "secondsMin": 75,
-      "secondsMax": 120,
-      "minWords": 180,
-      "maxWords": 320,
-      "targetMin": 200,
-      "targetMax": 280
+      "secondsMin": 120,
+      "secondsMax": 180,
+      "minWords": 280,
+      "maxWords": 520,
+      "targetMin": 310,
+      "targetMax": 470
     },
     "daily": {
       "minutesMin": 8,
@@ -38,7 +38,7 @@
   },
   "tts": {
     "dailyMaxCalls": 4,
-    "flashMaxCalls": 1,
+    "flashMaxCalls": 4,
     "maxAttempts": 8,
     "maxChunkChars": 4500,
     "retryDelaysMs": [
@@ -53,5 +53,11 @@
     "outroGain": 0.2,
     "duck": 0.85,
     "fadeMs": 40
+  },
+  "research": {
+    "maxXCallsPerStory": 3,
+    "maxXCallsPerJob": 9,
+    "topReplies": 15,
+    "relatedPosts": 8
   }
 }

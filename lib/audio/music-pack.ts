@@ -32,7 +32,7 @@ const db = (value: number) => Math.pow(10, value / 20)
 export const PACK_MIX = {
   /** Intro: file is pre-ducked 6 dB after voice_in; take another 5 dB off under the voice. */
   introUnderVoiceGain: db(-5),
-  introUnderVoiceRampS: 0.8,
+  introUnderVoiceRampS: 1.0,
   /** Sting: -3 dB, 0.25 s of space before and after. */
   stingGain: db(-3),
   stingGapS: 0.25,

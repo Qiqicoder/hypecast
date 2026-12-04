@@ -69,8 +69,11 @@ test("intent: thresholds (low intent, low-confidence remove, weak lens)", async 
   const sureRemove = await classifyMention("@HypeCastAI unsave this", true, mock({ intent: "remove", intent_confidence: 0.95, lens: "none", lens_confidence: 0, lens_note: "" }))
   assert.equal(sureRemove.intent, "remove")
   const weakLens = await classifyMention("@HypeCastAI for designers?", true, mock({ intent: "take_now", intent_confidence: 0.9, lens: "designers", lens_confidence: 0.5, lens_note: "" }))
-  assert.equal(weakLens.lens, null)
-  assert.equal(weakLens.lensFallback, true)
+  // 12/4 1:20 PM: a named group in the text is kept even when the classifier's lens confidence is low.
+  assert.equal(weakLens.lens, "designers")
+  const vagueLens = await classifyMention("@HypeCastAI from that angle?", true, mock({ intent: "take_now", intent_confidence: 0.9, lens: "custom", lens_confidence: 0.5, lens_note: "" }))
+  assert.equal(vagueLens.lens, null)
+  assert.equal(vagueLens.lensFallback, true)
 })
 
 test("intent: deterministic fallback when the classify call fails or returns junk", async () => {

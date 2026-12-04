@@ -17,6 +17,8 @@ export interface ReplyVars {
   n?: number
   min?: number
   lens?: Lens | null
+  /** Up to two lens labels (primary first), e.g. designers + engineers. */
+  lenses?: Lens[] | null
   /** Append "That was your 3rd of 3 today." when this is the user's 3rd counted take. */
   third?: boolean
 }
@@ -140,7 +142,8 @@ export function pickVariant(mentionId: string, count: number): number {
 }
 
 function fill(template: string, vars: ReplyVars): string {
-  const lens = vars.lens ? lensReplyLabel(vars.lens) : ""
+  const list = (vars.lenses ?? []).filter(Boolean)
+  const lens = list.length > 1 ? `${lensReplyLabel(list[0]!)} and ${lensReplyLabel(list[1]!)}` : vars.lens ? lensReplyLabel(vars.lens) : list.length ? lensReplyLabel(list[0]!) : ""
   return template
     .replace(/\{handle\}/g, vars.handle.replace(/^@/, ""))
     .replace(/\{url\}/g, vars.url ?? "")

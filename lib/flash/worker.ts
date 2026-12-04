@@ -1,30 +1,33 @@
 import { decodeAudioToWav } from "@/lib/audio/concat"
 import { deliverAudio, planMixParts, type SpeechGroup } from "@/lib/audio/deliver"
 import { splitSpeechAtLines } from "@/lib/audio/split-speech"
-import { buildMixedWav } from "@/lib/audio/timeline"
-import { concatWav } from "@/lib/audio/wav"
+import { buildMixedWav, type TimelinePart } from "@/lib/audio/timeline"
+import { canonicalWav, concatWav, wavDurationSeconds } from "@/lib/audio/wav"
+
 import { shouldMock } from "@/lib/config"
 import { podcastFormat } from "@/lib/format"
 import { audioCap, contentLanguage, pacificDay } from "@/lib/flash/limits"
 import { deliverReply, secondReplyAllowed } from "@/lib/flash/replies"
-import { generateFlashScript } from "@/lib/flash/generate"
 import {
-  applyLensToTake,
   buildMixScript,
   generateMixScript,
   mixLength,
   spokenWords,
   trimMixToLength,
+  MIX_WORD_BANDS,
+  type MixStory,
   type MixScript,
   orderMixStories,
   stripAngleEcho,
 } from "@/lib/flash/mix"
 import { angleGist } from "@/lib/flash/angle-gist"
+import { allResearchSources, researchStories, sourceLabelFor, type EpisodeSource } from "@/lib/flash/research"
+import { ensureShowSignoff } from "@/lib/flash/show"
+import type { Lens } from "@/lib/flash/angle"
 import { storeMixCover } from "@/lib/flash/mix-cover"
 import { atInteractionV2Enabled } from "@/lib/flash/flags"
 import { renderReply, r0ForAngle } from "@/lib/flash/reply-templates"
 import { stackStore } from "@/lib/flash/stack"
-import { buildFlashScript } from "@/lib/flash/script"
 import { bumpUsage, claimFlash, listFlashes, saveFlash, usageFor } from "@/lib/flash/store"
 import {
   readyTakeUrl,
@@ -40,7 +43,7 @@ import { writeEpisodeAudio } from "@/lib/jobs/store"
 import { uploadEpisodeAudio } from "@/lib/supabase"
 import { synthesizeEpisode } from "@/lib/tts/episode"
 import { concatLineClips, advanceLineVoice, loadLineClips, newVoiceBuild, voiceStudioPrimary } from "@/lib/tts/line-voice"
-import { synthesizeGeminiEpisodeBudget } from "@/lib/tts/gemini"
+import { synthesizeGeminiParallel } from "@/lib/tts/gemini"
 import { createXClient } from "@/lib/x/client"
 import { postUrl } from "@/lib/x/fixture"
 import { getUserById } from "@/lib/x/store"
@@ -49,11 +52,12 @@ import type { XClient, XPost } from "@/lib/x/types"
 const TEN_MINUTES = 10 * 60 * 1000
 const MAX_ATTEMPTS = 2
 
-export async function runFlashWorker(options: { client?: XClient; now?: Date } = {}): Promise<FlashJob | null> {
+export async function runFlashWorker(options: { client?: XClient; now?: Date; job?: FlashJob } = {}): Promise<FlashJob | null> {
   const now = options.now ?? new Date()
   const client = options.client ?? createXClient(now)
-  const job = await claimFlash(now)
+  const job = options.job ?? (await claimFlash(now))
   if (!job) return deliverHeld(client, now)
+  markStage(job, "claimed")
   await ensureAck(job, client, now)
   const voicing = voiceInProgress(job)
   if (timedOut(job, now) && !voicing) {
@@ -67,11 +71,13 @@ export async function runFlashWorker(options: { client?: XClient; now?: Date } =
   }
   try {
     await readThread(job, client)
+    markStage(job, "read")
     if (job.cachedText.reason) {
       await finishSkipped(job, client, now, job.cachedText.reason)
       return job
     }
     await writeScript(job)
+    markStage(job, "scripted")
     const voiced = await voice(job, now)
     if (!voiced) {
       // Line voicing is not finished; the next flash-worker tick continues it.
@@ -80,6 +86,8 @@ export async function runFlashWorker(options: { client?: XClient; now?: Date } =
       return job
     }
     await markReady(job, client, now)
+    markStage(job, "ready")
+    await saveFlash(job)
     return job
   } catch (error) {
     job.error = error instanceof Error ? error.message : "Flash failed."
@@ -191,70 +199,109 @@ async function readWebThreads(job: FlashJob, client: XClient): Promise<void> {
   await saveFlash(job)
 }
 
+/** Stories for the show: mix stories, or the single take's thread (plus extra web threads) as stories. */
+export function showStories(job: FlashJob): MixStory[] {
+  if (job.cachedText.kind === "mix") {
+    return orderMixStories((job.cachedText.mixStories ?? []).filter((story) => !story.unreadable))
+  }
+  const blocks = threadBlocks(job)
+  return blocks.map((block) => {
+    const root = block[0]!
+    return { postId: root.id, url: root.url, author: root.author, text: root.text, lens: null, angleText: null, fromStack: false }
+  })
+}
+
+function jobLenses(job: FlashJob): Lens[] {
+  const list = (job.cachedText.lenses ?? []).filter((l): l is Lens => Boolean(l))
+  const primary = job.cachedText.lens ?? null
+  if (primary && !list.includes(primary)) list.unshift(primary)
+  return list.slice(0, 2)
+}
+
+/** Research before writing (once per job). Best-effort: failures leave the cached thread text. */
+async function research(job: FlashJob): Promise<void> {
+  if (job.cachedText.research || process.env.RESEARCH_ENABLED === "false") return
+  const stories = showStories(job)
+  if (!stories.length) return
+  try {
+    const found = await researchStories(
+      stories.map((s) => ({ postId: s.postId, url: s.url, author: s.author, text: s.text })),
+      { mock: shouldMock() },
+    )
+    job.cachedText.research = found
+    markStage(job, "researched")
+    if (found.xCalls) {
+      await bumpUsage(pacificDay(new Date(job.receivedAt)), (usage) => {
+        usage.reads += found.xCalls
+      })
+    }
+    await saveFlash(job)
+  } catch (error) {
+    job.error = `Research failed: ${error instanceof Error ? error.message : "unknown"}`.slice(0, 300)
+  }
+}
+
 async function writeScript(job: FlashJob): Promise<void> {
   if (job.cachedText.script) return
   job.status = "writing"
-  const sources = sourcesOf(job)
-  const title = job.cachedText.root?.text.slice(0, 80) ?? "this thread"
-  // Scripts are English only. Non-English threads were already skipped as non_english.
-  const language = "en" as const
-  const extra = job.cachedText.extraThreads ?? []
-  const thread = extra.length
-    ? threadBlocks(job)
-        .map((block, index) => `Thread ${index + 1} of ${extra.length + 1}:\n${block.map((source) => `${source.author}: ${source.text}`).join("\n")}`)
-        .join("\n\n")
-    : sources.map((source) => `${source.author}: ${source.text}`).join("\n")
-  if (job.cachedText.kind === "mix") {
-    const stories = orderMixStories((job.cachedText.mixStories ?? []).filter((story) => !story.unreadable))
-    job.cachedText.mixStories = stories
-    let mix = buildMixScript({ handle: job.handle, stories, lens: job.cachedText.lens ?? null })
-    if (!shouldMock()) {
-      try {
-        mix = await generateMixScript({ handle: job.handle, stories, lens: job.cachedText.lens ?? null, gist: customGist(job) })
-      } catch (error) {
-        job.error = `Mix model script failed, used the fixed mix script: ${error instanceof Error ? error.message : "unknown"}`.slice(0, 500)
-      }
+  await research(job)
+  const isMix = job.cachedText.kind === "mix"
+  const stories = showStories(job)
+  if (isMix) job.cachedText.mixStories = stories
+  const lenses = jobLenses(job)
+  const lens = lenses[0] ?? null
+  const researchData = job.cachedText.research ?? null
+  const gist = internalGist(job)
+  let show = buildMixScript({ handle: job.handle, stories, lens })
+  if (!shouldMock()) {
+    try {
+      show = await generateMixScript({ handle: job.handle, stories, lens, lenses, gist, research: researchData })
+    } catch (error) {
+      job.error = `Show model script failed, used the fixed script: ${error instanceof Error ? error.message : "unknown"}`.slice(0, 500)
     }
-    const angleTexts = [job.cachedText.angleText, ...stories.map((story) => story.angleText)]
-    let script = stripAngleEcho(mix, angleTexts) as MixScript
-    // Length check (06 §4.4): estimate spoken time from words. If over, regenerate once (live), then trim.
-    const count = stories.length
-    if (mixLength(script, count).over && !shouldMock()) {
-      try {
-        const retry = await generateMixScript({ handle: job.handle, stories, lens: job.cachedText.lens ?? null, gist: customGist(job), shorter: true })
-        const retryScript = stripAngleEcho(retry, angleTexts) as MixScript
-        if (spokenWords(retryScript) < spokenWords(script)) {
-          mix = retry
-          script = retryScript
-        }
-      } catch {
-        // keep the first draft and trim it below
-      }
-    }
-    if (mixLength(script, count).over) {
-      const trimmed = trimMixToLength({ ...mix, lines: script.lines }, count)
-      mix = trimmed
-      script = stripAngleEcho(trimmed, angleTexts) as MixScript
-    }
-    job.cachedText.chapters = mix.chapters
-    job.cachedText.script = script
-    // Stored v4 cover for the mix (static motif from the existing library, no image-model call).
-    const cover = await storeMixCover({
-      id: job.id,
-      title: script.title,
-      stories,
-      date: pacificDay(new Date(job.receivedAt)),
-    }).catch(() => null)
-    if (cover?.stored && job.cachedText.script) job.cachedText.script.coverMotif = cover.motif
-    await saveFlash(job)
-    return
   }
-  let script = shouldMock()
-    ? buildFlashScript({ title, sources, language })
-    : await generateFlashScript({ title, text: thread, language, sources, lens: job.cachedText.lens ?? null, angleGist: customGist(job) })
-  script = applyLensToTake(script, job.cachedText.lens ?? null)
-  job.cachedText.script = stripAngleEcho(script, [job.cachedText.angleText])
+  const angleTexts = [job.cachedText.angleText, ...stories.map((story) => story.angleText)]
+  let script = stripAngleEcho(show, angleTexts) as MixScript
+  // Length (latency budget: one script call, one retry only if invalid). Too long → trim
+  // deterministically (drop back-and-forth, keep sources). Too short → kept as written.
+  const count = stories.length
+  if (mixLength(script, count).over) {
+    const trimmed = trimMixToLength({ ...show, lines: script.lines }, count)
+    show = trimmed
+    script = stripAngleEcho(trimmed, angleTexts) as MixScript
+  }
+  script = ensureShowSignoff(script) as MixScript
+  job.cachedText.chapters = show.chapters
+  job.cachedText.script = script
+  job.cachedText.sources = episodeSources(job, stories)
+  // Stored v4 cover (static motif from the existing library, no image-model call).
+  const cover = await storeMixCover({
+    id: job.id,
+    title: script.title,
+    stories,
+    date: pacificDay(new Date(job.receivedAt)),
+  }).catch(() => null)
+  if (cover?.stored && job.cachedText.script) job.cachedText.script.coverMotif = cover.motif
   await saveFlash(job)
+}
+
+/** Every source used in the episode: story posts plus the research items cited by spoken lines. */
+function episodeSources(job: FlashJob, stories: MixStory[]): EpisodeSource[] {
+  const out: EpisodeSource[] = []
+  const seen = new Set<string>()
+  const add = (source: EpisodeSource) => {
+    if (!source.url || seen.has(source.url)) return
+    seen.add(source.url)
+    out.push(source)
+  }
+  stories.forEach((story, index) => add({ sid: `S${index + 1}`, kind: "post", url: story.url, label: `@${story.author} · original post` }))
+  const cited = new Set((job.cachedText.script?.lines ?? []).flatMap((line) => line.sourceIds ?? []).map((id) => id.toUpperCase()))
+  for (const source of allResearchSources(job.cachedText.research)) {
+    if (source.kind === "post") continue
+    if (cited.size && !cited.has(source.sid.toUpperCase())) continue
+    add({ sid: source.sid, kind: source.kind, url: source.url, label: sourceLabelFor(source) })
+  }
+  return out
 }
 
 const VOICE_WINDOW_MS = 60 * 60 * 1000
@@ -280,6 +327,8 @@ async function voice(job: FlashJob, now: Date): Promise<boolean> {
   try {
     let spoken: Buffer
     let lineClips: Buffer[] | null = null
+    let chunkClips: Array<{ audio: Buffer; lineStart: number; lineEnd: number }> | null = null
+    let ttsCalls = 0
     if (shouldMock()) {
       spoken = await synthesizeEpisode(job.cachedText.script, true)
     } else if (voiceStudioPrimary() && job.cachedText.voice?.provider !== "gemini") {
@@ -303,19 +352,32 @@ async function voice(job: FlashJob, now: Date): Promise<boolean> {
       lineClips = await loadLineClips(result.state)
       spoken = concatLineClips(lineClips)
     } else {
-      spoken = await synthesizeGeminiEpisodeBudget(job.cachedText.script, podcastFormat().tts.flashMaxCalls)
+      // Gemini: chunk by chapter/line and voice the chunks in parallel (latency budget).
+      const parallel = await synthesizeGeminiParallel(job.cachedText.script, job.cachedText.chapters ?? [], {
+        maxChunks: podcastFormat().tts.flashMaxCalls,
+        concurrency: 4,
+      })
+      spoken = parallel.audio
+      ttsCalls = parallel.calls
+      chunkClips = parallel.chunks
     }
-    if (job.cachedText.kind === "mix") {
-      // Per-line clips (VoiceStudio) split exactly; a whole-episode buffer (Gemini) or mock
-      // audio is split at the story boundaries by word share, snapped to the nearest pause.
-      const grouped = lineClips ? await mixWithStings(job, lineClips) : await mixWholeEpisodeWithStings(job, spoken)
-      if (grouped) spoken = grouped
+    markStage(job, "voiced")
+    // Every take and mix goes through the daily music-pack timeline: intro (voice in over the
+    // intro tail), transition stings between stories, outro under the sign-off.
+    const produced = lineClips
+      ? await showTimelineFromClips(job, lineClips)
+      : await showTimeline(job, spoken, chunkClips)
+    if (produced) {
+      spoken = produced.audio
+      job.cachedText.music = produced.music
     }
+    markStage(job, "mixed")
     const delivered = await deliverAudio(spoken)
     await writeEpisodeAudio(job.id, delivered.audio)
     await uploadEpisodeAudio(job.id, delivered.audio)
     job.cachedText.audioUrl = `/api/episodes/${job.id}/audio`
     job.cachedText.durationSeconds = delivered.durationSeconds
+    if (ttsCalls) job.cachedText.ttsCalls = ttsCalls
     job.status = "almost_ready"
     await saveFlash(job)
     await bumpUsage(day, (row) => {
@@ -475,9 +537,9 @@ function readyTextFor(job: FlashJob, url: string, nth: number): string {
   const third = nth === 3
   if (cache.kind === "mix") {
     const n = (cache.mixStories ?? []).filter((story) => !story.unreadable).length || 1
-    return renderReply("ready_mix", job.mentionId, { handle: job.handle, url, n, min, third })
+    return renderReply("ready_mix", job.mentionId, { handle: job.handle, url, n, min, third, lenses: cache.lenses ?? null })
   }
-  if (cache.lens) return renderReply("ready_angle", job.mentionId, { handle: job.handle, url, min, lens: cache.lens, third })
+  if (cache.lens) return renderReply("ready_angle", job.mentionId, { handle: job.handle, url, min, lens: cache.lens, third, lenses: cache.lenses ?? null })
   return renderReply("ready", job.mentionId, { handle: job.handle, url, min, third })
 }
 
@@ -510,7 +572,7 @@ function ackTextFor(job: FlashJob): string {
   if (cache.kind === "mix") {
     const n = (cache.mixStories ?? []).length
     const id = cache.r0 ?? (cache.lens ? "mix_started_angle" : "mix_started")
-    return renderReply(id, job.mentionId, { handle: job.handle, url: takeUrl(job.id), n, lens: cache.lens ?? null })
+    return renderReply(id, job.mentionId, { handle: job.handle, url: takeUrl(job.id), n, lens: cache.lens ?? null, lenses: cache.lenses ?? null })
   }
   const id =
     cache.r0 ??
@@ -521,7 +583,7 @@ function ackTextFor(job: FlashJob): string {
           ? { status: "lens", lens: cache.lens }
           : { status: "none" },
     )
-  return renderReply(id, job.mentionId, { handle: job.handle, url: takeUrl(job.id), lens: cache.lens ?? null })
+  return renderReply(id, job.mentionId, { handle: job.handle, url: takeUrl(job.id), lens: cache.lens ?? null, lenses: cache.lenses ?? null })
 }
 
 /**
@@ -634,10 +696,103 @@ async function mixWithStings(job: FlashJob, clips: Buffer[]): Promise<Buffer | n
   return parts ? buildMixedWav(parts) : null
 }
 
-/** Internal gist for a custom whole-episode angle (never public, never spoken). */
-function customGist(job: FlashJob): string | null {
-  if (job.cachedText.lens !== "custom") return null
+/**
+ * Internal angle note (lens_note) for the script prompt, kept whenever the user gave an angle
+ * (08 §3.2, 2026-12-04 1:20 PM PT). Never public, never spoken.
+ */
+function internalGist(job: FlashJob): string | null {
+  const lens = job.cachedText.lens ?? null
+  if (!lens && !(job.cachedText.lenses ?? []).length) return null
   // angleText holds the classifier's internal lens_note (already a restatement) or, without a
   // classifier, the raw angle; angleGist sanitizes both and rewords common lead-ins.
   return angleGist(job.cachedText.angleText)
+}
+
+export function markStage(job: FlashJob, stage: string): void {
+  const timings = { ...(job.cachedText.stageTimings ?? {}) }
+  timings[stage] = new Date().toISOString()
+  job.cachedText.stageTimings = timings
+  console.log(`[flash ${job.id}] stage=${stage} at=${timings[stage]}`)
+}
+
+interface MusicMark {
+  kind: string
+  start_seconds: number
+  end_seconds: number
+}
+
+function musicMarks(parts: TimelinePart[]): MusicMark[] {
+  return parts
+    .filter((part) => part.kind !== "speech")
+    .map((part) => {
+      const start = part.startSeconds ?? 0
+      let duration = 0
+      try {
+        duration = wavDurationSeconds(canonicalWav(part.wav))
+      } catch {
+        duration = 0
+      }
+      return { kind: part.kind, start_seconds: Math.round(start * 1000) / 1000, end_seconds: Math.round((start + duration) * 1000) / 1000 }
+    })
+}
+
+/**
+ * Music-pack timeline for takes and mixes. With exact chunk clips (parallel Gemini chunks or
+ * mock), stings go at chunk boundaries that are story boundaries. A single whole-episode buffer is
+ * split at story boundaries by word share. Intro and outro are always placed (daily settings).
+ */
+async function showTimeline(
+  job: FlashJob,
+  spoken: Buffer,
+  chunks: Array<{ audio: Buffer; lineStart: number; lineEnd: number }> | null,
+): Promise<{ audio: Buffer; music: MusicMark[] } | null> {
+  const lines = job.cachedText.script?.lines ?? []
+  const boundaries = mixStingBoundaries(job)
+  let groups: SpeechGroup[]
+  if (chunks && chunks.length > 1) {
+    const decoded: SpeechGroup[] = []
+    for (const chunk of chunks) {
+      const wav = await decodeAudioToWav(chunk.audio)
+      if (!wav) return null
+      decoded.push({ audio: wav, lineStart: chunk.lineStart, lineEnd: chunk.lineEnd, stingBefore: boundaries.includes(chunk.lineStart) })
+    }
+    groups = decoded
+  } else if (boundaries.length && lines.length) {
+    const slices = await splitSpeechAtLines(spoken, lines.map((line) => line.text), boundaries)
+    if (!slices || slices.length < 2) return null
+    groups = slices.map((slice, index) => ({ ...slice, stingBefore: index > 0 }))
+  } else {
+    const wav = await decodeAudioToWav(spoken)
+    if (!wav) return null
+    groups = [{ audio: wav, lineStart: 0, lineEnd: lines.length, stingBefore: false }]
+  }
+  const parts = await planMixParts(groups)
+  if (!parts) return null
+  return { audio: buildMixedWav(parts), music: musicMarks(parts) }
+}
+
+async function showTimelineFromClips(job: FlashJob, clips: Buffer[]): Promise<{ audio: Buffer; music: MusicMark[] } | null> {
+  if (clips.length !== (job.cachedText.script?.lines.length ?? -1)) return null
+  const boundaries = new Set(mixStingBoundaries(job))
+  const groups: SpeechGroup[] = []
+  let current: Buffer[] = []
+  let start = 0
+  for (const [index, clip] of clips.entries()) {
+    if (index > 0 && boundaries.has(index)) {
+      groups.push({ audio: concatWav(current), lineStart: start, lineEnd: index, stingBefore: groups.length > 0 })
+      current = []
+      start = index
+    }
+    current.push(clip)
+  }
+  if (current.length) groups.push({ audio: concatWav(current), lineStart: start, lineEnd: clips.length, stingBefore: groups.length > 0 })
+  const wavs: SpeechGroup[] = []
+  for (const group of groups) {
+    const wav = await decodeAudioToWav(group.audio)
+    if (!wav) return null
+    wavs.push({ ...group, audio: wav })
+  }
+  const parts = await planMixParts(wavs)
+  if (!parts) return null
+  return { audio: buildMixedWav(parts), music: musicMarks(parts) }
 }

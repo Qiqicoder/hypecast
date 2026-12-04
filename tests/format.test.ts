@@ -21,9 +21,11 @@ test("format defaults are Aoede/Kore voices and the v2 length bands", () => {
   assert.equal(format.hosts.sisyphus.voice, "Kore")
   assert.match(format.hosts.fern.personality, /storyteller/)
   assert.match(format.hosts.sisyphus.personality, /calm/)
-  assert.equal(format.lengths.flash.minWords, 180)
+  assert.equal(format.lengths.flash.minWords, 280)
+  assert.equal(format.lengths.flash.targetMin, 310)
+  assert.equal(format.lengths.flash.targetMax, 470)
   assert.equal(format.lengths.daily.minWords, 1100)
-  assert.equal(format.tts.flashMaxCalls, 1)
+  assert.equal(format.tts.flashMaxCalls, 4)
   assert.equal(format.tts.dailyMaxCalls, 4)
 })
 

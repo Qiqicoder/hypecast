@@ -29,6 +29,8 @@ export interface EpisodeData {
   kind: "daily" | "take" | "mix"
   /** Lens label for /e (specs/04 §2 LensChip). */
   lens?: import("@/lib/flash/angle").Lens | null
+  /** Up to two lens labels, primary first. */
+  lenses?: import("@/lib/flash/angle").Lens[]
   eyebrow: string
   title: string
   dek: string

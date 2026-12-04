@@ -73,7 +73,7 @@ export function takeToEpisode(take: PublicTake, coverImageId: string | null = nu
   const id = take.id ?? "take"
   const rawTitle = take.title || take.script?.title || (take.handle ? `@${take.handle}'s take` : "Your take")
   const title = headline(rawTitle, take.cover_hook)
-  const marks = take.kind === "mix" ? [...(take.chapters ?? [])].sort((a, b) => a.line_start - b.line_start) : []
+  const marks = [...(take.chapters ?? [])].sort((a, b) => a.line_start - b.line_start)
   const chapterFor = (index: number): string | null => {
     let id: string | null = null
     for (const mark of marks) if (mark.line_start <= index) id = mark.id
@@ -89,11 +89,15 @@ export function takeToEpisode(take: PublicTake, coverImageId: string | null = nu
   const timed = timeLines(raw, duration, null)
   const sources: EpisodeData["sources"] = []
   if (take.thread?.url) sources.push({ url: take.thread.url, label: sourceLabel(take.thread.url), chapter: "Original thread" })
+  for (const source of take.sources ?? []) {
+    if (!sources.some((s) => s.url === source.url)) sources.push({ url: source.url, label: source.label || sourceLabel(source.url), chapter: null })
+  }
   for (const line of raw) for (const url of line.sources) if (!sources.some((s) => s.url === url)) sources.push({ url, label: sourceLabel(url), chapter: null })
   return {
     id,
     kind: take.kind === "mix" ? "mix" : "take",
     lens: take.lens ?? null,
+    lenses: take.lenses ?? (take.lens ? [take.lens] : []),
     eyebrow:
       take.kind === "mix"
         ? `Mix for @${take.handle ?? "you"}`

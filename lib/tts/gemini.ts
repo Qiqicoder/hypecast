@@ -300,3 +300,92 @@ interface GeminiAudioResponse {
     }
   }>
 }
+
+export interface ParallelSpeechResult {
+  audio: Buffer
+  /** One WAV per chunk, in script order, with the line range each covers. */
+  chunks: Array<{ audio: Buffer; lineStart: number; lineEnd: number }>
+  calls: number
+}
+
+/**
+ * Split a script into up to `maxChunks` chunks at chapter boundaries (falling back to line
+ * boundaries), balancing spoken characters, and synthesize the chunks in parallel with bounded
+ * concurrency. Chunks are concatenated in order. Used for personal takes and mixes so a 4–6 min
+ * episode is voiced in about the time of one chunk (latency budget).
+ */
+export async function synthesizeGeminiParallel(
+  script: Script,
+  chapters: { lineStart: number }[],
+  options: { maxChunks?: number; concurrency?: number; fetchImpl?: FetchLike } = {},
+): Promise<ParallelSpeechResult> {
+  if (!hasGeminiKey() && !options.fetchImpl) throw new Error("GEMINI_API_KEY is not set.")
+  const fetchImpl = options.fetchImpl ?? fetch
+  const maxChunks = Math.max(1, options.maxChunks ?? 4)
+  const concurrency = Math.max(1, options.concurrency ?? 4)
+  const lines = script.lines
+  const groups = balancedChunks(lines, chapters, maxChunks)
+  let calls = 0
+  const results: Buffer[] = new Array(groups.length)
+  let next = 0
+  const worker = async () => {
+    for (;;) {
+      const index = next
+      next += 1
+      if (index >= groups.length) return
+      let model = geminiTtsModel()
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        calls += 1
+        try {
+          results[index] = await speakChunk(groups[index]!.lines, model, fetchImpl)
+          break
+        } catch (error) {
+          if (attempt === 1) throw clarifyGeminiError(error)
+          if (shouldFallback(error) && model !== geminiTtsFallbackModel()) model = geminiTtsFallbackModel()
+          else if (!/\(429\)|\(503\)|\(500\)/.test(error instanceof Error ? error.message : "")) throw clarifyGeminiError(error)
+        }
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, groups.length) }, () => worker()))
+  const chunks = groups.map((group, index) => ({ audio: results[index]!, lineStart: group.lineStart, lineEnd: group.lineEnd }))
+  const audio = chunks.length === 1 ? chunks[0]!.audio : concatWav(chunks.map((chunk) => chunk.audio))
+  return { audio, chunks, calls }
+}
+
+function balancedChunks(
+  lines: ScriptLine[],
+  chapters: { lineStart: number }[],
+  maxChunks: number,
+): Array<{ lines: ScriptLine[]; lineStart: number; lineEnd: number }> {
+  const total = speechChars(lines)
+  const count = Math.max(1, Math.min(maxChunks, lines.length))
+  if (count === 1) return [{ lines, lineStart: 0, lineEnd: lines.length }]
+  const chapterStarts = new Set(chapters.map((c) => c.lineStart).filter((i) => i > 0 && i < lines.length))
+  const cuts: number[] = []
+  for (let k = 1; k < count; k += 1) {
+    const target = (total * k) / count
+    let acc = 0
+    let best = -1
+    let bestDist = Number.POSITIVE_INFINITY
+    for (let i = 1; i < lines.length; i += 1) {
+      acc += dialogueLine(lines[i - 1]!).length
+      if (cuts.length && i <= cuts[cuts.length - 1]!) continue
+      // Prefer chapter boundaries; allow line boundaries within 20% of the target.
+      const dist = Math.abs(acc - target) * (chapterStarts.has(i) ? 0.4 : 1)
+      if (dist < bestDist) {
+        bestDist = dist
+        best = i
+      }
+    }
+    if (best > 0 && (!cuts.length || best > cuts[cuts.length - 1]!)) cuts.push(best)
+  }
+  const bounds = [0, ...cuts, lines.length]
+  const out: Array<{ lines: ScriptLine[]; lineStart: number; lineEnd: number }> = []
+  for (let i = 0; i < bounds.length - 1; i += 1) {
+    const from = bounds[i]!
+    const to = bounds[i + 1]!
+    if (to > from) out.push({ lines: lines.slice(from, to), lineStart: from, lineEnd: to })
+  }
+  return out
+}

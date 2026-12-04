@@ -39,8 +39,12 @@ export interface PublicTake {
   kind?: "take" | "mix"
   /** Lens label only (designers … custom). Never the user's wording. */
   lens?: Lens | null
-  /** Mix chapters, by line index into script.lines. */
+  /** Chapters, by line index into script.lines. */
   chapters?: Array<{ id: string; kind: string; title: string; line_start: number }>
+  /** Up to two lens labels, primary first. */
+  lenses?: Lens[]
+  /** Every source used in the episode (posts, quoted posts, replies, related posts, articles, images). */
+  sources?: Array<{ url: string; label: string; kind: string }>
 }
 
 const STEPS: Record<string, { step: number; eta: string }> = {
@@ -104,7 +108,12 @@ export function toPublicTake(job: FlashJob | null): PublicTake {
   if (terminal) payload.share_url = takeUrl(job.id)
   payload.kind = job.cachedText.kind === "mix" ? "mix" : "take"
   if (isLens(job.cachedText.lens)) payload.lens = job.cachedText.lens
-  if (job.cachedText.kind === "mix" && job.cachedText.chapters?.length && script && !failed) {
+  const lenses = (job.cachedText.lenses ?? []).filter((l) => isLens(l))
+  if (lenses.length) payload.lenses = lenses.slice(0, 2)
+  if (job.cachedText.sources?.length && !failed) {
+    payload.sources = job.cachedText.sources.map((s) => ({ url: s.url, label: s.label, kind: s.kind }))
+  }
+  if (job.cachedText.chapters?.length && script && !failed) {
     payload.chapters = job.cachedText.chapters.map((chapter) => ({
       id: chapter.id,
       kind: chapter.kind,

@@ -8,7 +8,10 @@ import { podcastFormat } from "@/lib/format"
 import type { Script, ScriptLine, Speaker } from "@/lib/types"
 import { BRIDGE_LINES, bridgeSpeaker, bridgeTypeOf, chooseBridge, isBridgeLine, lensBridgeLine, type BridgeType } from "@/lib/flash/bridges"
 import { lensReplyLabel, lensSpokenGroup, NOT_FINANCIAL_ADVICE, type Lens } from "@/lib/flash/angle"
+import { lensPhrase } from "@/lib/flash/show"
 import { angleGistInstruction } from "@/lib/flash/angle-gist"
+import { ensureShowSignoff, SHOW_SIGNOFF_BYE, SHOW_SIGNOFF_INVITE, showStructureInstruction } from "@/lib/flash/show"
+import { allResearchSources, researchPromptBlock, type JobResearch } from "@/lib/flash/research"
 
 export interface MixStory {
   postId: string
@@ -26,7 +29,7 @@ export interface MixStory {
 
 export interface MixChapter {
   id: string
-  kind: "intro" | "story" | "connect" | "outro"
+  kind: "intro" | "story" | "connect" | "recap" | "outro"
   title: string
   lineStart: number
 }
@@ -42,13 +45,16 @@ export interface MixBridge {
 export const MIX_CTA = "Reply @HypeCastAI under any thread."
 export const MIX_SAVE_CTA = "Reply save to start a new stack."
 
-/** Word bands per story count (06 §4.4), at ~155 wpm. */
+/**
+ * Word bands per story count (Ziying, 2026-12-04 1:20 PM PT), at ~155 wpm:
+ * 1 story (single take shape) ~2–3 min, 2 stories ~3–4 min, 3 stories ~4–6 min, 4–5 stories ~6–8 min.
+ */
 export const MIX_WORD_BANDS: Record<number, { min: number; max: number; targetMin: number; targetMax: number }> = {
-  1: { min: 170, max: 400, targetMin: 200, targetMax: 340 },
-  2: { min: 650, max: 1000, targetMin: 750, targetMax: 950 },
-  3: { min: 950, max: 1350, targetMin: 1050, targetMax: 1250 },
-  4: { min: 1100, max: 1600, targetMin: 1200, targetMax: 1500 },
-  5: { min: 1100, max: 1600, targetMin: 1200, targetMax: 1500 },
+  1: { min: 280, max: 520, targetMin: 310, targetMax: 470 },
+  2: { min: 420, max: 700, targetMin: 470, targetMax: 620 },
+  3: { min: 580, max: 1000, targetMin: 640, targetMax: 900 },
+  4: { min: 850, max: 1320, targetMin: 930, targetMax: 1200 },
+  5: { min: 850, max: 1320, targetMin: 930, targetMax: 1200 },
 }
 
 export const MIX_WORDS_PER_MINUTE = 155
@@ -264,7 +270,8 @@ export function buildMixScript(input: {
   if (lens === "markets" || (!lens && stories.some((story) => story.lens === "markets"))) {
     lines.push({ speaker: "ren", text: NOT_FINANCIAL_ADVICE })
   }
-  lines.push({ speaker: "ren", text: `${MIX_CTA} ${MIX_SAVE_CTA}` })
+  lines.push({ speaker: "mira", text: SHOW_SIGNOFF_INVITE })
+  lines.push({ speaker: "ren", text: SHOW_SIGNOFF_BYE })
 
   return {
     title: n === 1 ? storyTitle(stories[0]!, 0) : `${n} saved stories, one mix`,
@@ -434,15 +441,18 @@ export { bridgeSpeaker }
 
 const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models"
 
-function mixSystem(storyCount: number, lens: Lens | null, options: { gist?: string | null; shorter?: boolean } = {}): string {
+function mixSystem(storyCount: number, lens: Lens | null, options: { gist?: string | null; shorter?: boolean; lenses?: Lens[] } = {}): string {
   const format = podcastFormat()
   const band = MIX_WORD_BANDS[Math.min(5, Math.max(1, storyCount))]!
-  const group = lens ? lensSpokenGroup(lens) : null
-  return `You write one HypeCast mix episode: Sisyphus and Fern discuss ${storyCount} saved ${storyCount === 1 ? "story" : "stories"} in English.
+  const lenses = options.lenses?.length ? options.lenses : lens ? [lens] : []
+  const group = lenses.length ? lensPhrase(lenses) : null
+  return `You write one HypeCast ${storyCount > 1 ? "mix episode" : "take"}: Sisyphus and Fern discuss ${storyCount} ${storyCount === 1 ? "story" : "stories"} in English, as a warm, friendly podcast.
 - "ren" is ${format.hosts.sisyphus.name}: explains the technology and what is actually new, calm and measured.${group ? ` With a lens, explain what concretely changes for ${group}.` : ""}
-- "mira" is ${format.hosts.fern.name}: tells the story and why it matters, unhurried, asks one clarifying question.${group ? ` With a lens, tell a day-to-day story of ${group}.` : ""}
-Do not use old host names, do not write them as pro/con sides, and do not describe either host with he or she.
-Structure (06 §7.3): intro (Sisyphus: "Hey, I'm Sisyphus." / Fern introduces the mix and says how many stories${lens ? `; Fern then says exactly: "${lensColdOpen(lens)}"` : ""}) → one segment per story in the given order (most accessible first, most debatable last) →${storyCount > 1 ? ` "What connects these" (one shared tension, or say honestly there is none) →` : ""} outro.
+- "mira" is ${format.hosts.fern.name}: tells the story and why it matters, curious and warm, asks one clarifying question.${group ? ` With a lens, tell a day-to-day story of ${group}.` : ""}
+Do not use old host names, do not write them as pro/con sides, and do not describe either host with he or she. Sound like two knowledgeable people talking, not a press release or a list of summaries.
+
+${showStructureInstruction({ kind: storyCount > 1 ? "mix" : "take", storyCount, lenses, gist: options.gist })}
+
 ${
   storyCount > 1
     ? `Every story segment except the last ends with ONE bridge line chosen from this fixed table, matching the relation to the next story. Do not invent bridges. The bridge is spoken by the host who did NOT say the last line of that segment.
@@ -450,16 +460,14 @@ same_theme: ${BRIDGE_LINES.same_theme.map((l) => `"${lensBridgeLine("same_theme"
 contrast: ${BRIDGE_LINES.contrast.map((l) => `"${lensBridgeLine("contrast", l, lens)}"`).join(" / ")}
 cause_effect: ${BRIDGE_LINES.cause_effect.map((l) => `"${lensBridgeLine("cause_effect", l, lens)}"`).join(" / ")}
 unrelated: ${BRIDGE_LINES.unrelated.map((l) => `"${l}"`).join(" / ")}
-Do not add a bridge after the last story.`
-    : "One story: no bridges and no What connects these."
+Do not add a bridge after the last story. The bridge is the last line of the segment; the recap follows the last story.`
+    : "One story: no bridges."
 }
-Length: ${band.targetMin} to ${band.targetMax} spoken words (stay between ${band.min} and ${band.max}).${options.shorter ? ` The previous draft was too long: write at most ${band.targetMax} spoken words. Cut back-and-forth exchanges, keep every source.` : ""}
-Sources: each factual line cites that story's own URL in "sourceUrl". Never borrow another story's evidence. Do not invent numbers or quotes.
-Never quote a user's angle wording.${lens === "custom" ? ' Refer to the lens only as "from this angle" or "your angle".' : ""}
-${lens === "custom" ? angleGistInstruction(options.gist) : ""}
-${lens === "markets" ? 'Markets: mechanisms only. No price predictions, buy/sell advice or target prices. Do not write "This is not financial advice."; it is added separately.' : ""}
-The outro ends with exactly: "${MIX_CTA} ${MIX_SAVE_CTA}"
-Return JSON: {"title": string, "cover_hook": string, "cover_motif": string, "lines": [{"speaker": "mira"|"ren", "text": string, "chapter": "intro"|"story-1"…|"connect"|"outro", "sourceUrl"?: string}]}.`
+Length: ${band.targetMin} to ${band.targetMax} spoken words (stay between ${band.min} and ${band.max}), about ${Math.round(band.targetMin / 155)} to ${Math.round(band.targetMax / 155)} minutes.${options.shorter ? ` The previous draft was too long: write at most ${band.targetMax} spoken words. Cut back-and-forth exchanges, keep every source and every named product.` : ""}
+Sources: each factual line lists the research source ids it draws on in "sourceIds". A story segment uses that story's own sources (ids starting "S1" for story 1, "S2" for story 2, …) and does not borrow another story's evidence. Do not invent numbers or quotes.
+Never quote a user's angle wording.${lenses.includes("custom") ? ' Refer to a custom lens only as "from this angle" or "your angle".' : ""}
+${lenses.includes("markets") ? 'Markets: mechanisms only. No price predictions, buy/sell advice or target prices. Do not write "This is not financial advice."; it is added separately.' : ""}
+Return JSON: {"title": string, "cover_hook": string, "cover_motif": string, "lines": [{"speaker": "mira"|"ren", "text": string, "chapter": "intro"|"story-1"…|${storyCount > 1 ? '"connect"' : '"recap"'}|"outro", "sourceIds"?: string[]}]}.`
 }
 
 export async function generateMixScript(input: {
@@ -470,6 +478,12 @@ export async function generateMixScript(input: {
   gist?: string | null
   /** Ask for a shorter draft (one length retry). */
   shorter?: boolean
+  /** Up to two lenses (primary first). */
+  lenses?: Lens[]
+  /** Research gathered before writing. */
+  research?: JobResearch | null
+  /** Previous draft feedback (length or check problems). */
+  feedback?: string
   fetchImpl?: typeof fetch
 }): Promise<MixScript> {
   if (!hasGeminiKey() && !input.fetchImpl) throw new Error("GEMINI_API_KEY is not set.")
@@ -483,31 +497,41 @@ export async function generateMixScript(input: {
     segment_lens: input.lens ? undefined : story.lens ?? undefined,
   }))
   let lastError = "Mix script failed."
-  for (const model of geminiScriptModelList()) {
+  // One script call, plus one retry only if it failed or came back invalid (latency budget).
+  const models = geminiScriptModelList()
+  const attempts = [models[0]!, models[1] ?? models[0]!]
+  for (const model of attempts) {
     try {
       const response = await fetchImpl(`${GEMINI_ENDPOINT}/${model}:generateContent`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY ?? "" },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: mixSystem(stories.length, input.lens, { gist: input.gist, shorter: input.shorter }) }] },
+          systemInstruction: { parts: [{ text: mixSystem(stories.length, input.lens, { gist: input.gist, shorter: input.shorter, lenses: input.lenses }) }] },
           contents: [
             {
               role: "user",
               parts: [
                 {
-                  text: `Requested by @${input.handle}. Lens label: ${input.lens ? lensReplyLabel(input.lens) : "none"}.\nStories in order:\n${JSON.stringify(storyPayload, null, 1)}`,
+                  text: [
+                  `Requested by @${input.handle}. Lens label: ${(input.lenses?.length ? input.lenses : input.lens ? [input.lens] : []).map((l) => lensReplyLabel(l)).join(" + ") || "none"}.`,
+                  input.feedback ? `Your previous draft had problems: ${input.feedback}` : "",
+                  `Stories in order:\n${JSON.stringify(storyPayload, null, 1)}`,
+                  researchPromptBlock(input.research),
+                ]
+                  .filter(Boolean)
+                  .join("\n\n"),
                 },
               ],
             },
           ],
           generationConfig: { temperature: 0.7, responseMimeType: "application/json" },
         }),
-        signal: AbortSignal.timeout(60_000),
+        signal: AbortSignal.timeout(scriptTimeoutMs()),
       })
       if (!response.ok) throw new Error(`Gemini mix request failed (${response.status}).`)
       const payload = (await response.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
       const raw = payload.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("").trim() ?? ""
-      const mix = parseMixResponse(raw, stories, input.lens)
+      const mix = ensureShowSignoff(resolveLineSources(parseMixResponse(raw, stories, input.lens), input.research))
       const check = checkMixScript({
         script: mix,
         chapters: mix.chapters,
@@ -524,6 +548,12 @@ export async function generateMixScript(input: {
   throw new Error(lastError)
 }
 
+/** Timeout for the one script call (default 75 s). */
+export function scriptTimeoutMs(): number {
+  const raw = Number(process.env.SHOW_SCRIPT_TIMEOUT_MS)
+  return Number.isFinite(raw) && raw > 0 ? raw : 75_000
+}
+
 function parseMixResponse(raw: string, stories: MixStory[], lens: Lens | null): MixScript {
   const cleaned = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "")
   const data = JSON.parse(cleaned) as Record<string, unknown>
@@ -537,21 +567,33 @@ function parseMixResponse(raw: string, stories: MixStory[], lens: Lens | null): 
     if (!speaker || !text || /^\[music/i.test(text)) continue
     const sourceUrl = typeof entry.sourceUrl === "string" && stories.some((s) => s.url === entry.sourceUrl) ? entry.sourceUrl : ""
     const story = stories.find((s) => s.url === sourceUrl)
-    lines.push({ speaker, text, ...(sourceUrl ? { sourceUrl, ...(story ? { sourcePostId: story.postId } : {}) } : {}) })
-    chapterOf.push(typeof entry.chapter === "string" ? entry.chapter.trim() : "")
+    const sourceIds = Array.isArray(entry.sourceIds)
+      ? (entry.sourceIds as unknown[]).filter((v): v is string => typeof v === "string").map((v) => v.trim().replace(/^\[|\]$/g, "")).filter(Boolean)
+      : typeof entry.sourceIds === "string"
+        ? entry.sourceIds.split(/[,\s]+/).map((v) => v.trim().replace(/^\[|\]$/g, "")).filter(Boolean)
+        : []
+    lines.push({
+      speaker,
+      text,
+      ...(sourceUrl ? { sourceUrl, ...(story ? { sourcePostId: story.postId } : {}) } : {}),
+      ...(sourceIds.length ? { sourceIds } : {}),
+    })
+    const chapter = typeof entry.chapter === "string" ? entry.chapter.trim() : ""
+    chapterOf.push(chapter === "recap" && stories.length > 1 ? "connect" : chapter)
   }
   const chapters: MixChapter[] = []
-  const order = ["intro", ...stories.map((_, i) => `story-${i + 1}`), ...(stories.length > 1 ? ["connect"] : []), "outro"]
+  const order = ["intro", ...stories.map((_, i) => `story-${i + 1}`), ...(stories.length > 1 ? ["connect"] : ["recap"]), "outro"]
   for (const id of order) {
     const lineStart = chapterOf.findIndex((chapter) => chapter === id)
     if (lineStart < 0) continue
-    const kind: MixChapter["kind"] = id === "intro" ? "intro" : id === "connect" ? "connect" : id === "outro" ? "outro" : "story"
+    const kind: MixChapter["kind"] =
+      id === "intro" ? "intro" : id === "connect" ? "connect" : id === "recap" ? "recap" : id === "outro" ? "outro" : "story"
     const storyIndex = kind === "story" ? Number(id.split("-")[1]) - 1 : -1
     const title =
       kind === "intro"
         ? "Intro"
-        : kind === "connect"
-          ? "What connects these"
+        : kind === "connect" || kind === "recap"
+          ? "Recap"
           : kind === "outro"
             ? "Outro"
             : segmentChapterTitle(storyTitle(stories[storyIndex]!, storyIndex), lens, stories[storyIndex]!.lens)
@@ -566,4 +608,25 @@ function parseMixResponse(raw: string, stories: MixStory[], lens: Lens | null): 
   })
   const title = typeof data.title === "string" && data.title.trim() ? data.title.trim() : `${stories.length} saved stories, one mix`
   return { title, language: "en", lines, chapters, bridges }
+}
+
+/**
+ * Turn research source ids on each line ("S1-R3") into sourceUrl / sourcePostId so the episode page
+ * lists them. Unknown ids are dropped. Lines that already carry a story URL keep it.
+ */
+export function resolveLineSources<T extends Script>(script: T, research: JobResearch | null | undefined): T {
+  const bySid = new Map(allResearchSources(research).map((s) => [s.sid.toUpperCase(), s]))
+  if (!bySid.size) return script
+  const lines = script.lines.map((line) => {
+    const ids = (line.sourceIds ?? []).map((id) => id.toUpperCase()).filter((id) => bySid.has(id))
+    if (!ids.length) return { ...line, ...(line.sourceIds ? { sourceIds: [] } : {}) }
+    const first = bySid.get(ids[0]!)!
+    return {
+      ...line,
+      sourceIds: ids,
+      sourceUrl: line.sourceUrl ?? first.url,
+      ...(line.sourcePostId ? {} : first.postId ? { sourcePostId: first.postId } : {}),
+    }
+  })
+  return { ...script, lines }
 }

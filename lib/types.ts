@@ -26,6 +26,8 @@ export interface ScriptLine {
   /** X post id when this line states a claim from that post. */
   sourcePostId?: string
   sourceUrl?: string
+  /** Research source ids this line draws on (e.g. "S1", "S1-R3"). Internal; resolved to URLs. */
+  sourceIds?: string[]
 }
 
 export interface Script {
