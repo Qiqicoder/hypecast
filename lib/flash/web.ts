@@ -154,8 +154,11 @@ export async function verifyTurnstile(
     })
     const result = (await response.json()) as { success?: boolean; action?: string; hostname?: string; "error-codes"?: string[] }
     if (!result.success) return { ok: false, reason: result["error-codes"]?.[0] ?? "failed" }
-    if (result.action && result.action !== "make-take") return { ok: false, reason: "wrong_action" }
-    if (options.expectedHost && result.hostname && result.hostname !== options.expectedHost && result.hostname !== "localhost") {
+    // Both fields are present on every successful siteverify response; require them to match
+    // instead of skipping the check when they are absent.
+    if (result.action !== "make-take") return { ok: false, reason: "wrong_action" }
+    // No localhost exception: a widget that lists localhost could otherwise mint tokens for prod.
+    if (options.expectedHost && result.hostname !== options.expectedHost) {
       return { ok: false, reason: "wrong_hostname" }
     }
     return { ok: true }

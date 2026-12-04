@@ -32,10 +32,18 @@ function fail(status: number, code: string, message: string, headers: Record<str
 export async function POST(request: Request) {
   if (!webTakesEnabled()) return fail(503, "disabled", "Web takes aren't open yet. Reply @HypeCastAI on X instead.")
 
-  // Only this site's own pages may submit (blocks drive-by cross-site posts).
+  // Only this site's own pages may submit (blocks drive-by cross-site posts). Browsers send
+  // Origin on every POST, so a missing Origin (scripted clients) or "null" is rejected too.
+  // The expected host is the host of the request URL. Forwarded-host headers are not trusted.
   const origin = request.headers.get("origin")
   const self = new URL(request.url)
-  if (origin && new URL(origin).host !== (request.headers.get("x-forwarded-host") ?? self.host)) {
+  let originHost: string | null = null
+  try {
+    originHost = origin ? new URL(origin).host : null
+  } catch {
+    originHost = null
+  }
+  if (!originHost || originHost !== self.host) {
     return fail(403, "origin", "Submit takes from the HypeCast site.")
   }
 

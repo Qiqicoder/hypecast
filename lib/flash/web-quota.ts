@@ -10,7 +10,7 @@ import { getSupabase } from "@/lib/supabase"
  * charged together. A rejected request charges nothing, so a client stuck on its
  * burst limit does not also burn its daily quota.
  *
- * Production: one Postgres function call (`admit_web_take`, migration 009) that takes
+ * Production: one Postgres function call (`admit_web_take`, migration 010) that takes
  * transaction-scoped advisory locks in a fixed order, so concurrent requests on many
  * serverless instances cannot both slip through the last slot, and cannot deadlock.
  * Local demo mode: the same semantics behind an in-process mutex over a JSON file.

@@ -65,7 +65,7 @@ Web takes are marked `origin: "web"`. The worker never sends an ack, ready or fa
 
 ## Setup
 
-1. Apply `supabase/migrations/009_web_takes.sql`.
+1. Apply `supabase/migrations/010_web_takes.sql`.
 2. In Cloudflare (free), create a Turnstile widget for the site's hostnames. Set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` in Vercel.
 3. Optionally set `WEB_TAKE_SALT`. It falls back to `CRON_SECRET`.
 4. Set `WEB_TAKES_ENABLED=true`.
@@ -77,3 +77,11 @@ On the production deployment the endpoint refuses to run without Turnstile. Prev
 - The burst rule uses fixed minute windows, so two requests can land on either side of a minute boundary. A sliding-window log or GCRA would close that gap.
 - Dedupe scans the takes table. That is fine at this volume; at scale, index `cached_text->>'webKey'`.
 - Turnstile is the only defence against distributed bots on many networks. The global cap bounds cost even then.
+
+## Review notes (Builder, 2026-12-04)
+
+- The migration is `010_web_takes.sql`. `009_flash_stack.sql` (branch `builder/at-interaction`) lands first. They touch different tables, so the order does not matter for correctness.
+- `admit_web_take` is `SECURITY DEFINER` with `search_path = public, pg_temp`. Execute is revoked from `public`, `anon` and `authenticated`, and granted to `service_role` only.
+- The same-origin check now rejects a missing or unparsable `Origin` header. The expected host is the `Host` header.
+- Turnstile: a successful response must carry `action = "make-take"` and a `hostname` equal to this host. There is no `localhost` exception (local dev uses the same host the page is served from).
+- Web takes (pseudo-user `web`) no longer count toward `FLASH_MAX_USERS_PER_DAY`.

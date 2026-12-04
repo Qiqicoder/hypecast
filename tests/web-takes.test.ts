@@ -68,7 +68,19 @@ test("quota is all-or-nothing and exact under concurrency (local store)", async 
 
 test("quota SQL: admit_web_take in Postgres matches the local semantics", async () => {
   const db = new PGlite()
-  await db.exec(readFileSync(path.join(process.cwd(), "supabase/migrations/009_web_takes.sql"), "utf8"))
+  await db.exec("create role anon; create role authenticated; create role service_role;")
+  await db.exec(readFileSync(path.join(process.cwd(), "supabase/migrations/010_web_takes.sql"), "utf8"))
+  const grants = await db.query<{ anon: boolean; authenticated: boolean; service_role: boolean }>(
+    `select has_function_privilege('anon', 'public.admit_web_take(jsonb)', 'execute') as anon,
+            has_function_privilege('authenticated', 'public.admit_web_take(jsonb)', 'execute') as authenticated,
+            has_function_privilege('service_role', 'public.admit_web_take(jsonb)', 'execute') as service_role`,
+  )
+  assert.deepEqual(grants.rows[0], { anon: false, authenticated: false, service_role: true }, "only the service role can admit")
+  const definer = await db.query<{ prosecdef: boolean; proconfig: string[] }>(
+    "select prosecdef, proconfig from pg_proc where proname = 'admit_web_take'",
+  )
+  assert.equal(definer.rows[0]!.prosecdef, true)
+  assert.ok(definer.rows[0]!.proconfig.some((c) => c.startsWith("search_path=")), "search_path is pinned")
   const call = async (rules: unknown[]) =>
     ((await db.query<{ r: { ok: boolean; rule?: string } }>("select public.admit_web_take($1::jsonb) as r", [JSON.stringify(rules)])).rows[0]!.r)
   const expires = new Date(Date.now() + 3_600_000).toISOString()
@@ -90,6 +102,12 @@ test("turnstile: verified server-side, with the expected action and hostname", a
   assert.deepEqual(await verifyTurnstile(undefined, "1.2.3.4"), { ok: false, reason: "missing_token" })
   assert.equal((await verifyTurnstile("t", "1.2.3.4", { fetchImpl: reply({ success: false, "error-codes": ["timeout-or-duplicate"] }) })).reason, "timeout-or-duplicate")
   assert.equal((await verifyTurnstile("t", "1.2.3.4", { fetchImpl: reply({ success: true, action: "login" }) })).reason, "wrong_action")
+  assert.equal((await verifyTurnstile("t", "1.2.3.4", { fetchImpl: reply({ success: true }) })).reason, "wrong_action", "a missing action is rejected")
+  assert.equal(
+    (await verifyTurnstile("t", "1.2.3.4", { fetchImpl: reply({ success: true, action: "make-take", hostname: "localhost" }), expectedHost: "hypecast.app" })).reason,
+    "wrong_hostname",
+    "localhost tokens are rejected when the production deployment expects its own host",
+  )
   assert.equal(
     (await verifyTurnstile("t", "1.2.3.4", { fetchImpl: reply({ success: true, action: "make-take", hostname: "evil.example" }), expectedHost: "hypecast.app" })).reason,
     "wrong_hostname",
@@ -108,6 +126,15 @@ test("route: origin check, validation, create, dedupe, burst limit", async () =>
       }),
     )
   assert.equal((await post(["https://x.com/a/status/90001"], { origin: "https://evil.example" })).status, 403)
+  assert.equal((await post(["https://x.com/a/status/90001"], { origin: "null" })).status, 403, "Origin: null is rejected")
+  const noOrigin = await takesRoute(
+    new Request("http://localhost:3000/api/takes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ urls: ["https://x.com/a/status/90001"] }),
+    }),
+  )
+  assert.equal(noOrigin.status, 403, "a missing Origin is rejected")
   assert.equal((await post(["https://x.com/a"])).status, 400)
   assert.equal((await post(["https://x.com/a/status/90001", "https://x.com/a/status/90002", "https://x.com/a/status/90003", "https://x.com/a/status/90004"])).status, 400)
 

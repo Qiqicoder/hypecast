@@ -1,5 +1,7 @@
 -- Web takes (/make): anonymous submissions need abuse limits without accounts.
 -- Apply in the Supabase SQL editor before setting WEB_TAKES_ENABLED=true.
+-- Numbered 010 because 009_flash_stack.sql (branch builder/at-interaction) lands first.
+-- The two migrations touch different tables, so either order is safe if that changes.
 -- Do not schedule pg_cron from this file.
 --
 -- Buckets are already anonymised by the app (HMAC of the IP with a daily salt), so no
@@ -24,9 +26,13 @@ alter table public.web_take_quota enable row level security;
 -- Concurrency: one transaction-scoped advisory lock per (bucket, window), always taken in
 -- sorted order. Two requests racing for the last slot serialise on the same lock, so only
 -- one is admitted; the fixed order rules out deadlocks between requests that share buckets.
+-- SECURITY DEFINER with a pinned search_path; only the service role (the app's server key)
+-- may execute it. anon/authenticated cannot call it through PostgREST to burn quota.
 create or replace function public.admit_web_take(rules jsonb)
 returns jsonb
 language plpgsql
+security definer
+set search_path = public, pg_temp
 as $$
 declare
   rule jsonb;
@@ -59,3 +65,7 @@ begin
   return jsonb_build_object('ok', true);
 end;
 $$;
+
+revoke all on function public.admit_web_take(jsonb) from public, anon, authenticated;
+grant execute on function public.admit_web_take(jsonb) to service_role;
+revoke all on table public.web_take_quota from anon, authenticated;
