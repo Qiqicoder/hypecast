@@ -23,6 +23,7 @@ import {
 } from "@/lib/tts/line-voice"
 import { groupScriptForSpeech, synthesizeGeminiGroups } from "@/lib/tts/gemini"
 import { appUrl } from "@/lib/x/ack"
+import { holdStage, isHeldStage, previewHoldEnabled, unholdStage } from "@/lib/daily/preview-hold"
 
 export interface DailyRequest {
   date: string
@@ -60,6 +61,7 @@ export async function acceptDaily(request: DailyRequest, now = new Date()): Prom
     episode.pendingChapters = provided.chapters
     episode.pendingStage = "tts"
   }
+  if (previewHoldEnabled()) episode.pendingStage = holdStage(episode.pendingStage)
   await saveDaily(episode)
   return episode
 }
@@ -69,6 +71,13 @@ export async function advanceDaily(id: string, now = new Date(), tickStartedAt =
   if (hypecastPaused()) return getDaily(id)
   const episode = await claimDaily(id, now)
   if (!episode) return getDaily(id)
+  // Work on the un-prefixed stage; re-apply the preview hold before every save.
+  const held = isHeldStage(episode.pendingStage)
+  episode.pendingStage = unholdStage(episode.pendingStage)
+  const persist = async () => {
+    if (held || previewHoldEnabled()) episode.pendingStage = holdStage(episode.pendingStage)
+    await saveDaily(episode)
+  }
   try {
     if (episode.pendingStage === "script") {
       const stories = episode.pendingStories.length ? episode.pendingStories : episode.stories
@@ -115,7 +124,7 @@ export async function advanceDaily(id: string, now = new Date(), tickStartedAt =
           onLine: async (progress) => {
             episode.pendingScript = withVoice(episode.pendingScript!, progress)
             episode.pendingClaimedAt = new Date().toISOString()
-            await saveDaily(episode)
+            await persist()
           },
         })
         if (result.outcome !== "complete") {
@@ -126,7 +135,7 @@ export async function advanceDaily(id: string, now = new Date(), tickStartedAt =
               ? (result.state.fallbackReason ?? result.state.lastError)?.slice(0, 500) ?? null
               : null
           episode.pendingClaimedAt = null
-          await saveDaily(episode)
+          await persist()
           return episode
         }
         const clips = await loadLineClips(result.state)
@@ -171,13 +180,13 @@ export async function advanceDaily(id: string, now = new Date(), tickStartedAt =
       swapPending(episode, now)
     }
     episode.pendingClaimedAt = null
-    await saveDaily(episode)
+    await persist()
     return episode
   } catch (error) {
     episode.pendingStage = "failed"
     episode.pendingError = error instanceof Error ? error.message : "Daily episode failed."
     episode.pendingClaimedAt = null
-    await saveDaily(episode)
+    await persist()
     return episode
   }
 }

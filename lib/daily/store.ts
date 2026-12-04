@@ -5,6 +5,7 @@ import type { DailyEpisode } from "@/lib/daily/types"
 import { pacificDay } from "@/lib/flash/limits"
 import { dataDir } from "@/lib/paths"
 import { getSupabase } from "@/lib/supabase"
+import { unholdStage } from "@/lib/daily/preview-hold"
 
 interface DbError {
   message: string
@@ -96,7 +97,7 @@ const STALE_MS = 7 * 60 * 1000
 /** Claim the pending stage. A claim older than 3 minutes can be taken again. Live fields stay put. */
 export async function claimDaily(id: string, now = new Date()): Promise<DailyEpisode | null> {
   const episode = await getDaily(id)
-  if (!episode?.pendingStage || episode.pendingStage === "failed") return null
+  if (!episode?.pendingStage || unholdStage(episode.pendingStage) === "failed") return null
   const fresh = episode.pendingClaimedAt && now.getTime() - Date.parse(episode.pendingClaimedAt) < STALE_MS
   if (fresh) return null
   episode.pendingClaimedAt = now.toISOString()
