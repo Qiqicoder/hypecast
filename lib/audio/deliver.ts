@@ -3,7 +3,7 @@ import path from "node:path"
 import { decodeAudioToWav, encodeWavToCbrMp3 } from "@/lib/audio/concat"
 import { canonicalWav, concatWav, pcmToWav, wavDurationSeconds, wavInfo } from "@/lib/audio/wav"
 import { podcastFormat } from "@/lib/format"
-import { downloadStorageObject } from "@/lib/supabase"
+import { loadMusicPack, PACK_MIX } from "@/lib/audio/music-pack"
 import { buildMixedWav, type TimelinePart } from "@/lib/audio/timeline"
 
 function shapeBed(wav: Buffer, gain: number, fadeMs: number): Buffer {
@@ -21,42 +21,117 @@ function shapeBed(wav: Buffer, gain: number, fadeMs: number): Buffer {
   return pcmToWav(pcm, info.sampleRate)
 }
 
-async function bed(name: "intro" | "sting" | "outro"): Promise<Buffer | null> {
-  const stored = await downloadStorageObject(`music/${name}.mp3`).catch(() => null)
-  const bytes = stored ?? (await readFile(path.join(process.cwd(), "public", "audio", `${name}.mp3`)).catch(() => null))
-  if (!bytes) return null
-  const wav = await decodeAudioToWav(bytes)
-  return wav ? canonicalWav(wav) : null
-}
-
 export interface SpeechGroup {
   audio: Buffer
   lineStart: number
   lineEnd: number
 }
 
+const dbToGain = (value: number) => Math.pow(10, value / 20)
+
 /**
- * Ordered parts of the delivered episode: intro bed, speech groups with a sting between
- * them, outro bed. Returns null when the speech is not WAV (no beds are mixed then).
+ * Apply a gain envelope to a 16-bit mono WAV. `points` are [seconds, gain] breakpoints,
+ * linearly interpolated; outside the range the nearest breakpoint's gain is held.
+ */
+export function applyEnvelope(wav: Buffer, baseGain: number, points: [number, number][] = []): Buffer {
+  const info = wavInfo(canonicalWav(wav))
+  const pcm = Buffer.from(info.pcm)
+  const samples = Math.floor(pcm.length / 2)
+  const sorted = [...points].sort((a, b) => a[0] - b[0])
+  const gainAt = (t: number) => {
+    if (!sorted.length) return 1
+    if (t <= sorted[0]![0]) return sorted[0]![1]
+    for (let i = 1; i < sorted.length; i += 1) {
+      const [t1, g1] = sorted[i]!
+      const [t0, g0] = sorted[i - 1]!
+      if (t <= t1) return t1 === t0 ? g1 : g0 + ((g1 - g0) * (t - t0)) / (t1 - t0)
+    }
+    return sorted[sorted.length - 1]![1]
+  }
+  for (let i = 0; i < samples; i += 1) {
+    const g = baseGain * gainAt(i / info.sampleRate)
+    pcm.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(pcm.readInt16LE(i * 2) * g))), i * 2)
+  }
+  return pcmToWav(pcm, info.sampleRate)
+}
+
+async function decodeBed(bytes: Buffer | null): Promise<Buffer | null> {
+  if (!bytes) return null
+  const wav = await decodeAudioToWav(bytes)
+  return wav ? canonicalWav(wav) : null
+}
+
+/**
+ * Ordered parts of the delivered episode, placed on an absolute timeline:
+ * - intro from 0; the first speech starts at the intro's voice_in_at_s (voice over the intro tail)
+ * - sting between speech groups, with 0.25 s of space on each side
+ * - outro starts 3 s before the end of the last speech, ducked -10 dB until the voice ends
+ * Returns null when the speech is not WAV (no beds are mixed then).
  */
 export async function planMixParts(groups: SpeechGroup[]): Promise<TimelinePart[] | null> {
   if (!groups.length || !groups.every((group) => group.audio.subarray(0, 4).toString("ascii") === "RIFF")) return null
-  const mix = podcastFormat().mix
-  const level = (gain: number) => gain * mix.duck
-  const intro = await bed("intro")
-  const sting = await bed("sting")
-  const outro = await bed("outro")
+  const pack = await loadMusicPack()
+  const intro = await decodeBed(pack.bytes.intro)
+  const sting = await decodeBed(pack.bytes.sting)
+  const outro = await decodeBed(pack.bytes.outro)
+  const fromPack = pack.selection.source !== "placeholder"
   const parts: TimelinePart[] = []
-  if (intro) parts.push({ kind: "intro", wav: shapeBed(intro, level(mix.introGain), mix.fadeMs) })
+
+  let voiceStart = 0
+  if (intro) {
+    const introDur = wavDurationSeconds(intro)
+    const voiceIn = fromPack ? pack.selection.intro.voiceInAtS : null
+    if (voiceIn != null && voiceIn > 0 && voiceIn < introDur) {
+      const shaped = applyEnvelope(intro, 1, [
+        [Math.max(0, voiceIn - PACK_MIX.introUnderVoiceRampS), 1],
+        [voiceIn, PACK_MIX.introUnderVoiceGain],
+      ])
+      parts.push({ kind: "intro", wav: shaped, startSeconds: 0 })
+      voiceStart = voiceIn
+    } else {
+      // Placeholder bed: sequential, quiet, as before.
+      const mix = podcastFormat().mix
+      parts.push({ kind: "intro", wav: shapeBed(intro, mix.introGain * mix.duck, mix.fadeMs), startSeconds: 0 })
+      voiceStart = introDur
+    }
+  }
+
+  let cursor = voiceStart
   groups.forEach((group, index) => {
-    if (index > 0 && sting) parts.push({ kind: "sting", wav: shapeBed(sting, level(mix.stingGain), mix.fadeMs) })
-    parts.push({ kind: "speech", wav: canonicalWav(group.audio), lineStart: group.lineStart, lineEnd: group.lineEnd })
+    if (index > 0) {
+      if (sting) {
+        const gap = fromPack ? PACK_MIX.stingGapS : 0
+        cursor += gap
+        const level = fromPack ? PACK_MIX.stingGain : podcastFormat().mix.stingGain
+        parts.push({ kind: "sting", wav: applyEnvelope(sting, level), startSeconds: cursor })
+        cursor += wavDurationSeconds(sting) + gap
+      }
+    }
+    const wav = canonicalWav(group.audio)
+    parts.push({ kind: "speech", wav, lineStart: group.lineStart, lineEnd: group.lineEnd, startSeconds: cursor })
+    cursor += wavDurationSeconds(wav)
   })
-  if (outro) parts.push({ kind: "outro", wav: shapeBed(outro, level(mix.outroGain), mix.fadeMs) })
-  return parts
+  const speechEnd = cursor
+
+  if (outro) {
+    if (fromPack) {
+      const outroStart = Math.max(voiceStart, speechEnd - PACK_MIX.outroLeadS)
+      const under = Math.max(0, speechEnd - outroStart)
+      const shaped = applyEnvelope(outro, 1, [
+        [0, PACK_MIX.outroUnderVoiceGain],
+        [under, PACK_MIX.outroUnderVoiceGain],
+        [under + PACK_MIX.outroRecoverS, 1],
+      ])
+      parts.push({ kind: "outro", wav: shaped, startSeconds: outroStart })
+    } else {
+      const mix = podcastFormat().mix
+      parts.push({ kind: "outro", wav: shapeBed(outro, mix.outroGain * mix.duck, mix.fadeMs), startSeconds: speechEnd })
+    }
+  }
+  return parts.sort((a, b) => (a.startSeconds ?? 0) - (b.startSeconds ?? 0))
 }
 
-/** Speech segments with a ducked intro bed, a sting between groups, and an outro bed. */
+/** Speech segments with intro, stings, and outro placed as planMixParts describes. */
 export async function mixSpeechSegments(segments: Buffer[]): Promise<Buffer> {
   const parts = await planMixParts(segments.map((audio) => ({ audio, lineStart: 0, lineEnd: 0 })))
   if (!parts) return segments[0]!

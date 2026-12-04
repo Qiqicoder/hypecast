@@ -1,4 +1,4 @@
-import { canonicalWav, concatWav, wavDurationSeconds, wavInfo } from "@/lib/audio/wav"
+import { canonicalWav, concatWav, pcmToWav, wavDurationSeconds, wavInfo } from "@/lib/audio/wav"
 import type { ScriptLine } from "@/lib/types"
 
 /**
@@ -24,6 +24,11 @@ export interface TimelinePart {
   lineStart?: number
   /** Exclusive end line index of this speech group. */
   lineEnd?: number
+  /**
+   * Absolute start in the output, in seconds. Set when parts overlap (voice over the
+   * intro tail, outro under the last line). When no part sets it, parts are sequential.
+   */
+  startSeconds?: number
 }
 
 export interface TranscriptSegment {
@@ -62,9 +67,46 @@ export function partDurationSeconds(buf: Buffer): number | null {
   }
 }
 
+const MIX_RATE = 24_000
+
+function pcmSamples(wav: Buffer): Int16Array {
+  const pcm = wavInfo(canonicalWav(wav)).pcm
+  const out = new Int16Array(Math.floor(pcm.length / 2))
+  for (let i = 0; i < out.length; i += 1) out[i] = pcm.readInt16LE(i * 2)
+  return out
+}
+
+/** Lay parts out on one timeline (overlapping when startSeconds is set) and sum them. */
 export function buildMixedWav(parts: TimelinePart[]): Buffer {
-  const wavs = parts.map((part) => canonicalWav(part.wav))
-  return wavs.length === 1 ? wavs[0]! : concatWav(wavs)
+  if (!parts.some((part) => part.startSeconds != null)) {
+    const wavs = parts.map((part) => canonicalWav(part.wav))
+    return wavs.length === 1 ? wavs[0]! : concatWav(wavs)
+  }
+  const placed = placedParts(parts)
+  const total = placed.reduce((max, item) => Math.max(max, item.startSample + item.samples.length), 0)
+  const acc = new Float64Array(total)
+  for (const item of placed) {
+    for (let i = 0; i < item.samples.length; i += 1) acc[item.startSample + i]! += item.samples[i]!
+  }
+  const pcm = Buffer.alloc(total * 2)
+  for (let i = 0; i < total; i += 1) {
+    pcm.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(acc[i]!))), i * 2)
+  }
+  return pcmToWav(pcm, MIX_RATE)
+}
+
+function placedParts(parts: TimelinePart[]): { part: TimelinePart; startSample: number; samples: Int16Array; start: number; end: number }[] {
+  const out: { part: TimelinePart; startSample: number; samples: Int16Array; start: number; end: number }[] = []
+  let cursor = 0
+  for (const part of parts) {
+    const samples = pcmSamples(part.wav)
+    const start = part.startSeconds ?? cursor
+    const startSample = Math.max(0, Math.round(start * MIX_RATE))
+    const end = startSample / MIX_RATE + samples.length / MIX_RATE
+    out.push({ part, startSample, samples, start: startSample / MIX_RATE, end })
+    cursor = end
+  }
+  return out
 }
 
 interface Pause {
@@ -163,8 +205,8 @@ export function buildTranscriptTimeline(
   for (const part of parts) {
     const duration = partDurationSeconds(part.wav)
     if (duration == null) return { segments: [], chapters: [], durationSeconds: 0 }
-    const start = cursor
-    const end = cursor + duration
+    const start = part.startSeconds ?? cursor
+    const end = start + duration
     if (part.kind !== "speech") {
       segments.push({
         kind: part.kind,
@@ -207,8 +249,9 @@ export function buildTranscriptTimeline(
         })
       }
     }
-    cursor = end
+    cursor = Math.max(cursor, end)
   }
+  segments.sort((a, b) => a.start_seconds - b.start_seconds || a.end_seconds - b.end_seconds)
   const chapterTimings: ChapterTiming[] = chapters.map((chapter) => {
     const hit = segments.find(
       (segment) => segment.kind === "speech" && segment.line_end != null && segment.line_end > chapter.lineStart && (segment.line_start ?? 0) <= chapter.lineStart,

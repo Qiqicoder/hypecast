@@ -66,3 +66,65 @@ test("a group without enough pauses keeps one group-level segment", () => {
   assert.equal(timeline.segments[0]!.timing, "group")
   assert.equal(timeline.segments[0]!.line_end, 3)
 })
+
+import { applyEnvelope, planMixParts } from "../lib/audio/deliver"
+import { buildMixedWav } from "../lib/audio/timeline"
+import { selectDefaults } from "../lib/audio/music-pack"
+import { wavDurationSeconds } from "../lib/audio/wav"
+
+test("voice comes in over the intro tail and the timeline records the overlap", async () => {
+  // No Supabase in tests: the committed placeholders are used, so force the pack path by
+  // checking placement math directly with explicit startSeconds.
+  const intro = pcmToWav(tone(10, 4000))
+  const speech = pcmToWav(tone(20))
+  const outro = pcmToWav(tone(8, 4000))
+  const parts: TimelinePart[] = [
+    { kind: "intro", wav: intro, startSeconds: 0 },
+    { kind: "speech", wav: speech, lineStart: 0, lineEnd: 1, startSeconds: 6.3 },
+    { kind: "outro", wav: outro, startSeconds: 6.3 + 20 - 3 },
+  ]
+  const mixed = buildMixedWav(parts)
+  assert.equal(Math.round(wavDurationSeconds(mixed) * 10) / 10, 31.3)
+  const timeline = buildTranscriptTimeline(parts, [{ speaker: "mira", text: "I'm Fern." }], [{ id: "ch-0", label: "Open", lineStart: 0 }])
+  assert.deepEqual(
+    timeline.segments.map((s) => [s.kind, s.start_seconds, s.end_seconds]),
+    [
+      ["intro", 0, 10],
+      ["speech", 6.3, 26.3],
+      ["outro", 23.3, 31.3],
+    ],
+  )
+  assert.equal(timeline.durationSeconds, 31.3)
+  assert.equal(timeline.chapters[0]!.start_seconds, 6.3)
+})
+
+test("envelope ramps between breakpoints", () => {
+  const wav = pcmToWav(tone(2, 10000))
+  const shaped = applyEnvelope(wav, 1, [
+    [0, 1],
+    [1, 0.5],
+  ])
+  const rms = (buf: Buffer, from: number, to: number) => {
+    let sum = 0
+    let n = 0
+    for (let i = Math.round(from * RATE); i < Math.round(to * RATE); i += 1) {
+      const v = buf.readInt16LE(44 + i * 2)
+      sum += v * v
+      n += 1
+    }
+    return Math.sqrt(sum / n)
+  }
+  assert.ok(Math.abs(rms(shaped, 1.2, 1.9) / rms(wav, 1.2, 1.9) - 0.5) < 0.02)
+  assert.ok(Math.abs(rms(shaped, 0, 0.05) / rms(wav, 0, 0.05) - 1) < 0.02)
+})
+
+test("manifest defaults resolve the Warm intro voice-in point", () => {
+  const manifest = {
+    defaults: { intro: "music/intro.mp3" },
+    music: { intros: [{ path: "music/intro.mp3", voice_in_at_s: 6.3, duration_s: 10.11, family: "warm" }] },
+  }
+  const picked = selectDefaults(manifest)
+  assert.equal(picked.intro.voiceInAtS, 6.3)
+  assert.equal(selectDefaults(null).intro.voiceInAtS, 6.3)
+  void planMixParts
+})
