@@ -4,12 +4,14 @@
  *   - the full post text (note_tweet) and any quoted post,
  *   - image descriptions (Gemini vision) for photos, and the preview frame of a video,
  *   - the linked article's main text (simple fetch with a timeout; never x.com links),
- *   - the top ~15 replies in the conversation, ranked by likes,
- *   - ~8 related recent posts on the topic (one search built from key entities).
+ *   - the top ~8 replies in the conversation, ranked by likes,
+ *   - ~5 related recent posts on the topic (one search built from key entities).
  * X reads are bounded: at most RESEARCH_MAX_X_CALLS_PER_STORY calls per story (default 3) and
- * RESEARCH_MAX_X_CALLS_PER_JOB per job (default 9). Every item gets a source id (S1, S1-R2, ...)
+ * RESEARCH_MAX_X_CALLS_PER_JOB per job (default 5). Search calls request only the posts we may
+ * keep (X recent search min max_results is 10). Every item gets a source id (S1, S1-R2, ...)
  * that the script cites, and everything used lands in the episode Sources list.
  */
+import rawFormat from "@/config/podcast-format.json"
 import { xApiBase } from "@/lib/x/api"
 import { fetchArticle } from "@/lib/fetch-article"
 import { geminiScriptModelList } from "@/lib/config"
@@ -55,14 +57,33 @@ export interface EpisodeSource {
   label: string
 }
 
+const researchDefaults = rawFormat.research
+
 export function researchMaxCallsPerStory(): number {
-  return Math.max(1, intEnv("RESEARCH_MAX_X_CALLS_PER_STORY", 3))
+  return Math.max(1, intEnv("RESEARCH_MAX_X_CALLS_PER_STORY", researchDefaults.maxXCallsPerStory))
 }
 export function researchMaxCallsPerJob(): number {
-  return Math.max(1, intEnv("RESEARCH_MAX_X_CALLS_PER_JOB", 9))
+  return Math.max(1, intEnv("RESEARCH_MAX_X_CALLS_PER_JOB", researchDefaults.maxXCallsPerJob))
 }
-export const RESEARCH_TOP_REPLIES = 15
-export const RESEARCH_RELATED = 8
+export function researchTopReplies(): number {
+  return Math.max(1, intEnv("RESEARCH_TOP_REPLIES", researchDefaults.topReplies))
+}
+export function researchRelatedPosts(): number {
+  return Math.max(1, intEnv("RESEARCH_RELATED_POSTS", researchDefaults.relatedPosts))
+}
+/** @deprecated use researchTopReplies() */
+export const RESEARCH_TOP_REPLIES = 8
+/** @deprecated use researchRelatedPosts() */
+export const RESEARCH_RELATED = 5
+
+/** X GET /2/tweets/search/recent requires max_results in 10–100. Request only what we may keep. */
+export const X_SEARCH_MIN_RESULTS = 10
+export const X_SEARCH_MAX_RESULTS = 100
+
+export function searchMaxResults(wanted: number): number {
+  return Math.min(X_SEARCH_MAX_RESULTS, Math.max(X_SEARCH_MIN_RESULTS, wanted))
+}
+
 /** Per-call timeouts and the overall research budget (Ziying: mention → ready < 10 min, target < 5). */
 export const X_CALL_TIMEOUT_MS = 10_000
 export function researchBudgetMs(): number {
@@ -213,7 +234,7 @@ export async function fetchResearchPosts(ids: string[], fetchImpl: typeof fetch 
 async function searchRecent(query: string, max: number, fetchImpl: typeof fetch, relevancy = false): Promise<ResearchPost[]> {
   const url = new URL(`${xApiBase()}/2/tweets/search/recent`)
   url.searchParams.set("query", query)
-  url.searchParams.set("max_results", String(Math.min(100, Math.max(10, max))))
+  url.searchParams.set("max_results", String(searchMaxResults(max)))
   url.searchParams.set("tweet.fields", TWEET_FIELDS)
   url.searchParams.set("expansions", "author_id")
   url.searchParams.set("user.fields", "username")
@@ -409,15 +430,22 @@ export async function researchStories(stories: StoryInput[], deps: ResearchDeps 
   let planned = 0
   const allowBatch = canReadX && jobCap >= 1
   if (allowBatch) planned = 1
-  for (const plan of plans) {
-    const storyBudget = Math.min(perStory, 3) - (allowBatch ? 1 : 0)
-    if (canReadX && storyBudget >= 1 && planned < jobCap) {
-      plan.allowReplies = true
-      planned += 1
+  // Prefer a reply search on every story before any related-post search, so a 3-story mix
+  // under the job cap still reads each conversation.
+  if (canReadX) {
+    for (const plan of plans) {
+      const storyBudget = Math.min(perStory, 3) - (allowBatch ? 1 : 0)
+      if (storyBudget >= 1 && planned < jobCap) {
+        plan.allowReplies = true
+        planned += 1
+      }
     }
-    if (canReadX && storyBudget >= 2 && planned < jobCap) {
-      plan.allowRelated = true
-      planned += 1
+    for (const plan of plans) {
+      const storyBudget = Math.min(perStory, 3) - (allowBatch ? 1 : 0)
+      if (storyBudget >= 2 && planned < jobCap) {
+        plan.allowRelated = true
+        planned += 1
+      }
     }
   }
 
@@ -442,7 +470,7 @@ export async function researchStories(stories: StoryInput[], deps: ResearchDeps 
       sr.xCalls += 1
       result.xCalls += 1
       tasks.push(
-        searchRecent(`conversation_id:${story.postId} -is:retweet`, 40, fetchImpl, true)
+        searchRecent(`conversation_id:${story.postId} -is:retweet`, researchTopReplies(), fetchImpl, true)
           .then((posts) => {
             sr.xPostsRead += posts.length
             const replies = posts
@@ -451,7 +479,7 @@ export async function researchStories(stories: StoryInput[], deps: ResearchDeps 
               .filter((p) => !/@HypeCastAI\b/i.test(p.text))
               .filter((p) => !isLowSignal(p.text) && isEnglish(p.text))
               .sort((a, b) => b.likes - a.likes)
-              .slice(0, RESEARCH_TOP_REPLIES)
+              .slice(0, researchTopReplies())
             replies.forEach((p, i) => {
               sr.sources.push({ sid: `S${n}-R${i + 1}`, kind: "reply", url: postUrlFor(p.author, p.id), author: p.author, text: cleanText(p.text), postId: p.id, likes: p.likes })
             })
@@ -510,7 +538,7 @@ export async function researchStories(stories: StoryInput[], deps: ResearchDeps 
           sr.xCalls += 1
           result.xCalls += 1
           follow.push(
-            searchRecent(query, 20, fetchImpl, true)
+            searchRecent(query, researchRelatedPosts(), fetchImpl, true)
               .then((posts) => {
                 sr.xPostsRead += posts.length
                 const seen = new Set<string>([story.postId, root?.quoted?.id ?? ""])
@@ -526,7 +554,7 @@ export async function researchStories(stories: StoryInput[], deps: ResearchDeps 
                   .filter((x) => x.overlap >= (entities.length >= 3 ? 0.34 : 0.5))
                   .sort((a, b) => b.overlap - a.overlap || b.p.likes - a.p.likes || a.rank - b.rank)
                   .map((x) => x.p)
-                  .slice(0, RESEARCH_RELATED)
+                  .slice(0, researchRelatedPosts())
                 related.forEach((p, i) => {
                   sr.sources.push({ sid: `S${n}-X${i + 1}`, kind: "related", url: postUrlFor(p.author, p.id), author: p.author, text: cleanText(p.text), postId: p.id, likes: p.likes })
                 })

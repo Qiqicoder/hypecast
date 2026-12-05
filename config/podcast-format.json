@@ -56,8 +56,8 @@
   },
   "research": {
     "maxXCallsPerStory": 3,
-    "maxXCallsPerJob": 9,
-    "topReplies": 15,
-    "relatedPosts": 8
+    "maxXCallsPerJob": 5,
+    "topReplies": 8,
+    "relatedPosts": 5
   }
 }

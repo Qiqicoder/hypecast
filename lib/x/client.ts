@@ -67,6 +67,10 @@ interface RawUser {
   protected?: boolean
 }
 
+/** Mentions timeline is billed per post returned. The 1-minute cron (3 passes / 45s dwell) almost always sees 0–few new mentions when since_id is set. Page size 10 (endpoint min 5, max 100); still paginate on a burst so older mentions in the window are not skipped when since_id advances to the newest id. */
+export const MENTIONS_PAGE_SIZE = 10
+export const MENTIONS_MAX_PAGES = 3
+
 class LiveXClient implements XClient {
   async getMentions(sinceId?: string): Promise<MentionsPage> {
     const botId = process.env.X_BOT_USER_ID?.trim()
@@ -75,12 +79,12 @@ class LiveXClient implements XClient {
     const users = new Map<string, XUser>()
     let newestId = sinceId
     let token: string | undefined
-    for (let page = 0; page < 3; page += 1) {
+    for (let page = 0; page < MENTIONS_MAX_PAGES; page += 1) {
       const url = new URL(`${xApiBase()}/2/users/${botId}/mentions`)
       url.searchParams.set("tweet.fields", TWEET_FIELDS)
       url.searchParams.set("expansions", EXPANSIONS)
       url.searchParams.set("user.fields", USER_FIELDS)
-      url.searchParams.set("max_results", "100")
+      url.searchParams.set("max_results", String(MENTIONS_PAGE_SIZE))
       if (sinceId) url.searchParams.set("since_id", sinceId)
       if (token) url.searchParams.set("pagination_token", token)
       const payload = await xGet(url)

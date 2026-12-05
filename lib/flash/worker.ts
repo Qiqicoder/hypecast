@@ -130,6 +130,12 @@ async function ensureAck(job: FlashJob, client: XClient, now: Date): Promise<voi
   await saveFlash(job)
 }
 
+
+/** Skip the pre-research conversation search when research will do a tighter, ranked read of the same thread. Saves 10 billed posts per thread (X search min max_results is 10). */
+function skipEarlyConversationSearch(): boolean {
+  return process.env.RESEARCH_ENABLED !== "false" && !shouldMock() && Boolean(process.env.X_BEARER_TOKEN?.trim())
+}
+
 async function readThread(job: FlashJob, client: XClient): Promise<void> {
   if (job.cachedText.kind === "mix") return readMixStories(job, client)
   if (job.cachedText.root || job.cachedText.reason) return
@@ -154,8 +160,13 @@ async function readThread(job: FlashJob, client: XClient): Promise<void> {
     return
   }
   job.cachedText.language = language
-  const replies = await client.searchConversation(job.conversationId, 10)
   job.cachedText.root = toCached(root)
+  if (skipEarlyConversationSearch()) {
+    job.cachedText.replies = []
+    await saveFlash(job)
+    return
+  }
+  const replies = await client.searchConversation(job.conversationId, 10)
   job.cachedText.replies = replies.slice(0, 10).map(toCached)
   await saveFlash(job)
 }
@@ -182,11 +193,15 @@ async function readWebThreads(job: FlashJob, client: XClient): Promise<void> {
       firstReason = firstReason ?? reason
       continue
     }
-    const replies = await client.searchConversation(post.conversationId || post.id, perThread)
-    await bumpUsage(pacificDay(new Date(job.receivedAt)), (usage) => {
-      usage.reads += 1
-    })
-    threads.push({ root: toCached(post), replies: replies.filter((reply) => reply.id !== post.id).slice(0, perThread).map(toCached) })
+    let replies: CachedPost[] = []
+    if (!skipEarlyConversationSearch()) {
+      const found = await client.searchConversation(post.conversationId || post.id, perThread)
+      await bumpUsage(pacificDay(new Date(job.receivedAt)), (usage) => {
+        usage.reads += 1
+      })
+      replies = found.filter((reply) => reply.id !== post.id).slice(0, perThread).map(toCached)
+    }
+    threads.push({ root: toCached(post), replies })
   }
   if (!threads.length) {
     job.cachedText.reason = firstReason ?? "deleted"
