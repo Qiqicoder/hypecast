@@ -1,4 +1,4 @@
-import { artFor, formatTime, themeFor } from "@/components/hc/episode-data"
+import { formatTime, type CoverArtKind, type CoverTheme } from "@/components/hc/episode-data"
 import type { HomeExample } from "@/components/hc/home"
 import { publicSafe } from "@/lib/feed"
 import { getFlash } from "@/lib/flash/store"
@@ -11,6 +11,14 @@ export const EXAMPLE_TAKE_IDS = [
   "b0948142-415d-4710-a873-c8abf1d293e8",
   "816cfe64-9673-4de5-9866-d749dca5e4a3",
   "dd2fffdc-7bd9-4bee-9931-ed77bbc7471f",
+]
+
+// The stored covers for these three takes are the same stock image, so the cards use the SVG cut-paper
+// covers with a different colour and shape each.
+const LOOKS: Array<{ theme: CoverTheme; art: CoverArtKind }> = [
+  { theme: "orange", art: "orb" },
+  { theme: "blue", art: "hands" },
+  { theme: "green", art: "chairs" },
 ]
 
 export async function loadExampleTakes(ids = EXAMPLE_TAKE_IDS): Promise<HomeExample[]> {
@@ -29,10 +37,9 @@ export async function loadExampleTakes(ids = EXAMPLE_TAKE_IDS): Promise<HomeExam
       title,
       kind: mix ? `Mix of ${stories || 2} posts` : "Take",
       duration: seconds ? formatTime(seconds) : "",
-      theme: themeFor(job.id),
-      art: artFor(script.coverMotif, job.id),
-      // The hand-picked takes have stored covers (-og and -thumb). EpisodeCover falls back to the SVG art if one fails.
-      coverImageId: job.id,
+      theme: LOOKS[out.length % LOOKS.length]!.theme,
+      art: LOOKS[out.length % LOOKS.length]!.art,
+      coverImageId: null,
     })
   }
   return out
