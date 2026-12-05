@@ -23,9 +23,19 @@ export interface HomeEpisode {
   audioUrl: string | null
 }
 
+export interface HomeExample {
+  id: string
+  title: string
+  kind: string
+  duration: string
+  theme: CoverTheme
+  art: CoverArtKind
+  coverImageId?: string | null
+}
+
 const ease = [0.22, 1, 0.36, 1] as const
 
-export function Home({ latest, archive, notice }: { latest: HomeEpisode | null; archive: HomeEpisode[]; notice: string | null }) {
+export function Home({ latest, archive, notice, examples = [] }: { latest: HomeEpisode | null; archive: HomeEpisode[]; notice: string | null; examples?: HomeExample[] }) {
   const reduce = useReducedMotion()
   const [count, setCount] = useState(6)
 
@@ -37,6 +47,7 @@ export function Home({ latest, archive, notice }: { latest: HomeEpisode | null; 
           No episodes <em>yet.</em>
         </h1>
         <p className="mt-4 text-muted-foreground">The first HypeCast Daily lands at 9 AM PT.</p>
+        <Examples examples={examples} />
         <HowItWorks />
         <QuietCta />
       </main>
@@ -143,9 +154,41 @@ export function Home({ latest, archive, notice }: { latest: HomeEpisode | null; 
         </section>
       ) : null}
 
+      <Examples examples={examples} />
       <HowItWorks />
       <QuietCta />
     </main>
+  )
+}
+
+function Examples({ examples }: { examples: HomeExample[] }) {
+  if (!examples.length) return null
+  return (
+    <section id="examples" aria-labelledby="examples-title" className="mt-20 scroll-mt-20 border-t border-line pt-10">
+      <div className="mb-6 flex items-end justify-between">
+        <h2 id="examples-title" className="hc-display text-[clamp(30px,3.4vw,44px)]">
+          Made by <em>tagging me.</em>
+        </h2>
+        <span className="hc-eyebrow text-[10px]">Real takes</span>
+      </div>
+      <ul className="grid gap-8 md:grid-cols-3 md:gap-10">
+        {examples.map((example) => (
+          <li key={example.id} className="group">
+            <Link href={`/e/${example.id}`} className="block">
+              <div className="overflow-hidden">
+                <div className="transition-transform duration-500 ease-out group-hover:scale-[1.03]">
+                  <EpisodeCover coverImageId={example.coverImageId} title={example.title} theme={example.theme} art={example.art} variant="thumb" />
+                </div>
+              </div>
+              <p className="hc-eyebrow mt-4 text-[10px] text-ink/80">{[example.kind, example.duration].filter(Boolean).join(" · ")}</p>
+              <h3 className="mt-2 font-serif text-[clamp(21px,2.2vw,28px)] leading-[1.12] tracking-[-0.03em] decoration-1 underline-offset-[6px] group-hover:underline">
+                {example.title}
+              </h3>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
