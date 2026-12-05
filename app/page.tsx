@@ -13,7 +13,7 @@ export default async function HomePage() {
     .filter((episode) => episode.status === "ready" && !episode.isSample && episode.script)
     .sort((a, b) => b.date.localeCompare(a.date))
   const covers = await storedCoverIds()
-  const examples = await loadExampleTakes(covers).catch(() => [])
+  const examples = await loadExampleTakes().catch(() => [])
   const [latest, ...rest] = ready.map((episode) => toHome(episode, covers.has(episode.id) ? episode.id : null))
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date())
   const notice = latest && latest.date < today ? "Yesterday's episode · Today's lands at 9 AM PT" : null

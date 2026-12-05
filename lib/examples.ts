@@ -13,7 +13,7 @@ export const EXAMPLE_TAKE_IDS = [
   "dd2fffdc-7bd9-4bee-9931-ed77bbc7471f",
 ]
 
-export async function loadExampleTakes(covers: Set<string>, ids = EXAMPLE_TAKE_IDS): Promise<HomeExample[]> {
+export async function loadExampleTakes(ids = EXAMPLE_TAKE_IDS): Promise<HomeExample[]> {
   const jobs = await Promise.all(ids.map((id) => getFlash(id).catch(() => null)))
   const out: HomeExample[] = []
   for (const job of jobs) {
@@ -31,7 +31,8 @@ export async function loadExampleTakes(covers: Set<string>, ids = EXAMPLE_TAKE_I
       duration: seconds ? formatTime(seconds) : "",
       theme: themeFor(job.id),
       art: artFor(script.coverMotif, job.id),
-      coverImageId: covers.has(job.id) ? job.id : null,
+      // The hand-picked takes have stored covers (-og and -thumb). EpisodeCover falls back to the SVG art if one fails.
+      coverImageId: job.id,
     })
   }
   return out
