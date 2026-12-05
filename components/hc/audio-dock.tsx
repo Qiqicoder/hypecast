@@ -20,6 +20,9 @@ export interface Track {
   href: string
   /** Chapter starts, for the mini player's subtitle. */
   chapters?: Array<{ title: string; start: number | null }>
+  /** Lock-screen byline and album line. Default to "HypeCast". */
+  artist?: string
+  album?: string
 }
 
 interface PlayerState {
@@ -49,9 +52,20 @@ export function usePlayer(): PlayerState | null {
 /** @deprecated kept for older imports; use usePlayer. */
 export const useDock = usePlayer
 
+const ARTWORK = [
+  { src: "/icon-96.png", sizes: "96x96", type: "image/png" },
+  { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
+  { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
+]
+const SKIP_BACK = 15
+const SKIP_FORWARD = 30
+
 export function AudioDockProvider({ children }: { children: React.ReactNode }) {
+  // One <audio> element for the life of the app. The provider sits in the root layout,
+  // so it is never remounted, and src is only ever set imperatively in load().
   const audio = useRef<HTMLAudioElement | null>(null)
   const pendingSeek = useRef<number | null>(null)
+  const lastPositionPush = useRef(0)
   const [track, setTrack] = useState<Track | null>(null)
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(0)
@@ -61,53 +75,57 @@ export function AudioDockProvider({ children }: { children: React.ReactNode }) {
   const [pinned, setPinned] = useState<string | null>(null)
 
   useEffect(() => {
-    const element = new Audio()
-    element.preload = "metadata"
-    audio.current = element
     try {
       const saved = Number(window.localStorage.getItem("hc-speed"))
       if ([1, 1.25, 1.5, 2].includes(saved)) setSpeedState(saved)
     } catch {}
-    const onMeta = () => {
-      if (Number.isFinite(element.duration) && element.duration > 0) setDuration(element.duration)
-      if (pendingSeek.current != null) {
-        element.currentTime = pendingSeek.current
-        setTime(pendingSeek.current)
-        pendingSeek.current = null
-      }
-    }
-    const onTime = () => setTime(element.currentTime)
-    const onPlay = () => setPlaying(true)
-    const onPause = () => setPlaying(false)
-    const onError = () => {
-      setPlaying(false)
-      setError("Couldn't load the audio.")
-    }
-    element.addEventListener("loadedmetadata", onMeta)
-    element.addEventListener("durationchange", onMeta)
-    element.addEventListener("timeupdate", onTime)
-    element.addEventListener("play", onPlay)
-    element.addEventListener("pause", onPause)
-    element.addEventListener("ended", onPause)
-    element.addEventListener("error", onError)
-    return () => element.pause()
   }, [])
 
-  // Smooth clock while playing (timeupdate alone is ~4 Hz).
+  /** Lock screen / notification shade / headset position bar. */
+  const pushPosition = useCallback(() => {
+    const element = audio.current
+    if (!element || typeof navigator === "undefined" || !("mediaSession" in navigator)) return
+    const total = element.duration
+    if (!Number.isFinite(total) || total <= 0) return
+    try {
+      navigator.mediaSession.setPositionState({
+        duration: total,
+        playbackRate: element.playbackRate || 1,
+        position: Math.max(0, Math.min(total, element.currentTime)),
+      })
+    } catch {}
+  }, [])
+
+  const onMeta = useCallback(() => {
+    const element = audio.current
+    if (!element) return
+    if (Number.isFinite(element.duration) && element.duration > 0) setDuration(element.duration)
+    if (pendingSeek.current != null) {
+      element.currentTime = pendingSeek.current
+      setTime(pendingSeek.current)
+      pendingSeek.current = null
+    }
+    pushPosition()
+  }, [pushPosition])
+
+  // Smooth clock while playing (timeupdate alone is ~4 Hz). ~8 Hz is plenty for a progress bar
+  // and keeps the whole page from re-rendering every frame. Paused while the tab is hidden by the
+  // browser anyway; audio itself is never touched here.
   useEffect(() => {
     if (!playing) return
-    let frame = 0
-    const tick = () => {
+    const id = window.setInterval(() => {
       if (audio.current) setTime(audio.current.currentTime)
-      frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
+    }, 120)
+    return () => window.clearInterval(id)
   }, [playing])
 
   useEffect(() => {
-    if (audio.current) audio.current.playbackRate = speed
-  }, [speed, track])
+    const element = audio.current
+    if (!element) return
+    element.defaultPlaybackRate = speed
+    element.playbackRate = speed
+    pushPosition()
+  }, [speed, track, pushPosition])
 
   const start = useCallback(() => {
     const element = audio.current
@@ -129,8 +147,8 @@ export function AudioDockProvider({ children }: { children: React.ReactNode }) {
         element.src = next.src
         element.load()
       } else {
-        // Same episode: keep playing, but pick up richer details (chapters, page link).
-        setTrack((current) => (current ? { ...current, ...next } : next))
+        // Same episode: keep playing (never re-src), but pick up richer details (chapters, page link).
+        setTrack((current) => (current ? { ...current, ...next, src: current.src } : next))
         if (options.at != null) {
           element.currentTime = options.at
           setTime(options.at)
@@ -181,6 +199,67 @@ export function AudioDockProvider({ children }: { children: React.ReactNode }) {
     setDuration(0)
   }, [])
 
+  // Media Session: metadata + transport actions. Handlers read the element through a ref,
+  // so they are registered once and never go stale.
+  const trackKey = track?.id
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return
+    const session = navigator.mediaSession
+    if (!track) {
+      session.metadata = null
+      session.playbackState = "none"
+      return
+    }
+    const origin = window.location.origin
+    session.metadata = new MediaMetadata({
+      title: track.title,
+      artist: track.artist ?? "HypeCast",
+      album: track.album ?? "HypeCast",
+      artwork: ARTWORK.map((art) => ({ ...art, src: `${origin}${art.src}` })),
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trackKey, track?.title, track?.artist, track?.album])
+
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return
+    navigator.mediaSession.playbackState = track ? (playing ? "playing" : "paused") : "none"
+  }, [playing, track])
+
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return
+    const session = navigator.mediaSession
+    const el = () => audio.current
+    const jump = (to: number) => {
+      const element = el()
+      if (!element) return
+      const total = Number.isFinite(element.duration) ? element.duration : to
+      element.currentTime = Math.max(0, Math.min(total, to))
+      setTime(element.currentTime)
+      pushPosition()
+    }
+    const handlers: Array<[MediaSessionAction, MediaSessionActionHandler | null]> = [
+      ["play", () => void el()?.play().catch(() => undefined)],
+      ["pause", () => el()?.pause()],
+      ["seekbackward", () => jump((el()?.currentTime ?? 0) - SKIP_BACK)],
+      ["seekforward", () => jump((el()?.currentTime ?? 0) + SKIP_FORWARD)],
+      ["seekto", (details) => jump(details.seekTime ?? 0)],
+      ["previoustrack", null],
+      ["nexttrack", null],
+    ]
+    for (const [action, handler] of handlers) {
+      try {
+        session.setActionHandler(action, handler)
+      } catch {}
+    }
+    return () => {
+      for (const [action] of handlers) {
+        try {
+          session.setActionHandler(action, null)
+        } catch {}
+      }
+    }
+  }, [pushPosition])
+
   // Space toggles anywhere on the site while something is loaded.
   useEffect(() => {
     if (!track) return
@@ -204,8 +283,42 @@ export function AudioDockProvider({ children }: { children: React.ReactNode }) {
   return (
     <PlayerContext.Provider value={value}>
       {children}
-      {track && pinned !== track.id ? <div aria-hidden="true" className="h-24" /> : null}
+      {/* Constant-height spacer while a track is loaded: toggling it with the mini player
+          would change the document height and nudge the scroll position. */}
+      {track ? <div aria-hidden="true" className="h-[calc(6.5rem+env(safe-area-inset-bottom))]" /> : null}
       <MiniPlayer state={value} hidden={!track || pinned === track.id} />
+      <audio
+        ref={audio}
+        preload="metadata"
+        playsInline
+        hidden
+        onLoadedMetadata={onMeta}
+        onDurationChange={onMeta}
+        onTimeUpdate={(event) => {
+          const element = event.currentTarget
+          if (!playing) setTime(element.currentTime)
+          const now = Date.now()
+          if (now - lastPositionPush.current > 1000) {
+            lastPositionPush.current = now
+            pushPosition()
+          }
+        }}
+        onPlay={() => {
+          setPlaying(true)
+          pushPosition()
+        }}
+        onPause={() => {
+          setPlaying(false)
+          pushPosition()
+        }}
+        onEnded={() => setPlaying(false)}
+        onSeeked={pushPosition}
+        onRateChange={pushPosition}
+        onError={() => {
+          setPlaying(false)
+          if (audio.current?.getAttribute("src")) setError("Couldn't load the audio.")
+        }}
+      />
     </PlayerContext.Provider>
   )
 }
@@ -228,7 +341,7 @@ function MiniPlayer({ state, hidden }: { state: PlayerState; hidden: boolean }) 
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 110, opacity: 0 }}
           transition={{ type: "spring", stiffness: 380, damping: 34 }}
-          className="fixed inset-x-0 bottom-3 z-40 mx-auto w-[min(760px,calc(100%-20px))] overflow-hidden rounded-[22px] bg-white/95 text-ink shadow-[0_24px_60px_-20px_rgba(34,34,31,0.45)] ring-1 ring-ink/10 backdrop-blur-xl"
+          className="fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto w-[min(760px,calc(100%-20px))] overflow-hidden rounded-[22px] bg-white/95 text-ink shadow-[0_24px_60px_-20px_rgba(34,34,31,0.45)] ring-1 ring-ink/10 backdrop-blur-xl"
           role="region"
           aria-label="Now playing"
         >
@@ -242,15 +355,15 @@ function MiniPlayer({ state, hidden }: { state: PlayerState; hidden: boolean }) 
               {formatTime(time)} / {formatTime(duration)}
             </span>
             <div className="flex items-center gap-0.5">
-              <SkipButton seconds={-15} onClick={() => state.skip(-15)} />
+              <SkipButton compact seconds={-15} onClick={() => state.skip(-15)} />
               <PlayButton playing={playing} onClick={() => state.toggle()} label={track.title} size="md" tone="primary" />
-              <SkipButton seconds={30} onClick={() => state.skip(30)} />
+              <SkipButton compact seconds={30} onClick={() => state.skip(30)} />
             </div>
             <button
               type="button"
               aria-label="Close player"
               onClick={state.close}
-              className="grid size-9 place-items-center rounded-full text-ink/40 transition-colors hover:bg-ink/5 hover:text-ink"
+              className="grid size-9 shrink-0 place-items-center rounded-full text-ink/50 transition-colors hover:bg-ink/5 hover:text-ink"
             >
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
                 <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />

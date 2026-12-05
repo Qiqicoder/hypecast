@@ -4,6 +4,7 @@ import React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { motion, useScroll, useTransform } from "motion/react"
+import { BrandMark } from "@/components/hc/brand-mark"
 
 const links = [
   { href: "/", label: "Daily", match: (path: string) => path === "/" || path.startsWith("/d") },
@@ -18,17 +19,15 @@ export function SiteHeader() {
 
   return (
     <motion.header
-      className="hc-chrome sticky top-0 z-30 border-b backdrop-blur-md"
+      className="hc-chrome sticky top-0 z-30 border-b pt-[env(safe-area-inset-top)] backdrop-blur-md"
       style={{ borderColor: border, backgroundColor: bg }}
     >
-      <div className="mx-auto flex h-[68px] max-w-[1240px] items-center gap-6 px-5 md:px-10">
-        <Link href="/" className="group mr-auto inline-flex items-center gap-2" aria-label="HypeCast home">
-          <span className="font-serif text-[26px] font-semibold tracking-[-0.06em] sm:text-[30px]">HypeCast</span>
-          <span className="hc-spin text-[24px] leading-none text-orange transition-transform group-hover:scale-110" aria-hidden="true">
-            ✳
-          </span>
+      <div className="mx-auto flex h-14 md:h-[68px] max-w-[1240px] items-center gap-3 px-4 md:gap-6 md:px-10">
+        <Link href="/" className="group mr-auto inline-flex items-center gap-2.5" aria-label="HypeCast home">
+          <BrandMark size={26} className="transition-transform duration-300 group-hover:rotate-12" />
+          <span className="font-serif text-[24px] font-semibold tracking-[-0.06em] sm:text-[30px]">HypeCast</span>
         </Link>
-        <nav className="flex items-center gap-1 text-[14px]">
+        <nav className="flex items-center gap-0.5 text-[15px] md:gap-1 md:text-[14px]">
           {links.map((link) => {
             const active = link.match(pathname)
             const pill = link.href === "/make"

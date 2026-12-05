@@ -60,6 +60,8 @@ export function EpisodeView({
             title: episode.title,
             src: episode.audioUrl,
             href: window.location.pathname,
+            artist: "HypeCast",
+            album: episode.kind === "take" ? "HypeCast Take" : episode.kind === "mix" ? "HypeCast Mix" : "HypeCast Daily",
             chapters: episode.chapters.map((chapter) => ({ title: chapter.title, start: chapter.start })),
           }
         : null,
@@ -167,10 +169,10 @@ export function EpisodeView({
   const total = duration || episode.duration
 
   return (
-    <main className="mx-auto w-full max-w-[1180px] px-5 pt-6 pb-24 md:px-10 md:pt-12">
+    <main className="mx-auto w-full max-w-[1180px] px-5 pt-3 pb-[calc(2rem+env(safe-area-inset-bottom))] md:px-10 md:pt-12 md:pb-24">
 
-      <section className="grid items-center gap-8 md:grid-cols-[minmax(280px,0.95fr)_minmax(0,1.05fr)] md:gap-16">
-        <TiltCover className="mx-auto w-[78%] max-w-[460px] md:w-full">
+      <section className="grid items-center gap-5 md:grid-cols-[minmax(280px,0.95fr)_minmax(0,1.05fr)] md:gap-16">
+        <TiltCover className="mx-auto w-[min(100%,38dvh)] max-w-[460px] md:w-full">
           <EpisodeCover
             coverImageId={episode.coverImageId}
             title={episode.coverTitle}
@@ -180,16 +182,16 @@ export function EpisodeView({
           />
         </TiltCover>
 
-        <div className="min-w-0 text-center md:text-left">
+        <div className="min-w-0 text-left">
           <motion.h1
-            className="hc-display text-[clamp(30px,4.4vw,56px)]"
+            className="hc-display text-[clamp(28px,4.4vw,56px)] leading-[1.02]"
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
           >
             {splitLast(episode.title)}
           </motion.h1>
-          <p className="mt-3 flex flex-wrap items-center justify-center gap-2 text-[14px] font-medium text-cobalt md:justify-start">
+          <p className="mt-2 flex flex-wrap items-center gap-2 text-[15px] font-medium text-cobalt md:mt-3 md:text-[14px]">
             <span>{episode.eyebrow}</span>
             {(episode.lenses?.length ? episode.lenses : [episode.lens ?? null]).map((lens, index) => (
               <LensChip key={`${lens ?? "none"}-${index}`} lens={lens} />
@@ -197,21 +199,21 @@ export function EpisodeView({
           </p>
           {episode.dek ? <p className="mx-auto mt-4 hidden max-w-[46ch] text-[16px] leading-relaxed text-ink/70 md:mx-0 md:block">{episode.dek}</p> : null}
 
-          <div ref={playerRef} className="mt-6 md:mt-8" data-audio-src={episode.audioUrl ?? undefined}>
+          <div ref={playerRef} className="mt-4 md:mt-8" data-audio-src={episode.audioUrl ?? undefined}>
             {hasAudio ? (
               <>
-                <Waveform seed={episode.id} time={time} duration={total} chapters={view.chapters} onSeek={(s) => seek(s)} playing={playing} />
-                <div className="mt-2 flex justify-between font-mono text-[12px] tabular-nums text-ink/60">
+                <Scrubber seed={episode.id} time={time} duration={total} chapters={view.chapters} onSeek={(s) => seek(s)} />
+                <div className="mt-1 flex justify-between font-mono text-[13px] tabular-nums text-ink/70">
                   <span>{formatTime(time)}</span>
                   <span>-{formatTime(Math.max(0, total - time))}</span>
                 </div>
-                <div className="mt-5 grid grid-cols-5 items-center justify-items-center">
+                <div className="mt-3 grid grid-cols-5 items-center justify-items-center md:mt-5">
                   <motion.button
                     type="button"
                     onClick={cycleSpeed}
                     whileTap={{ scale: 0.9 }}
                     aria-label={`Speed ${speed}×`}
-                    className="relative h-10 w-14 overflow-hidden rounded-full text-[13px] font-semibold text-ink/80 transition-colors hover:bg-ink/5"
+                    className="relative h-9 w-14 overflow-hidden rounded-full bg-ink/[0.06] text-[14px] font-semibold text-ink/80 transition-colors hover:bg-ink/10"
                   >
                     <AnimatePresence mode="popLayout" initial={false}>
                       <motion.span
@@ -227,7 +229,7 @@ export function EpisodeView({
                     </AnimatePresence>
                   </motion.button>
                   <SkipButton seconds={-15} onClick={() => seek(time - 15)} />
-                  <PlayButton playing={playing} onClick={toggle} label={episode.title} size="lg" tone="primary" />
+                  <PlayButton playing={playing} onClick={toggle} label={episode.title} size="xl" tone="primary" />
                   <SkipButton seconds={30} onClick={() => seek(time + 30)} />
                   <ShareButton url={episode.shareUrl} title={episode.title} />
                 </div>
@@ -245,7 +247,7 @@ export function EpisodeView({
           </div>
 
           {view.chapters.length > 2 ? (
-            <div className="mt-7 flex flex-wrap justify-center gap-2 md:justify-start">
+            <div className="mt-7 hidden flex-wrap gap-2 md:flex">
               {view.chapters.slice(1, -1).map((chapter) => (
                 <motion.button
                   key={chapter.id}
@@ -266,7 +268,7 @@ export function EpisodeView({
               href={thread.url}
               target="_blank"
               rel="noreferrer"
-              className="group mt-6 inline-flex max-w-full items-center gap-2 text-[13px] text-ink/60 transition-colors hover:text-ink"
+              className="group mt-5 inline-flex max-w-full items-center gap-2 text-[14px] text-ink/65 md:mt-6 transition-colors hover:text-ink"
             >
               <span className="truncate">Thread by @{thread.author}</span>
               <span className="transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5">↗</span>
@@ -276,7 +278,7 @@ export function EpisodeView({
       </section>
 
       <section
-        className={`mt-16 grid gap-12 border-t border-line pt-10 ${view.chapters.length ? "md:grid-cols-[minmax(220px,0.7fr)_minmax(0,1.3fr)] md:gap-16" : "mx-auto max-w-[760px]"}`}
+        className={`mt-8 grid gap-10 border-t border-line pt-8 md:mt-16 md:gap-12 md:pt-10 ${view.chapters.length ? "md:grid-cols-[minmax(220px,0.7fr)_minmax(0,1.3fr)] md:gap-16" : "mx-auto max-w-[760px]"}`}
       >
         {view.chapters.length ? <Chapters episode={view} active={activeChapter} onSeek={(s) => seek(s, true)} /> : null}
         <Transcript episode={view} active={activeLine} onSeek={(s) => seek(s, true)} canSeek={hasAudio} />
@@ -359,7 +361,8 @@ export function TiltCover({ children, className = "" }: { children: React.ReactN
   const idle = useRef<Array<{ stop: () => void }>>([])
 
   const startIdle = useCallback(() => {
-    if (reduce) return
+    // Phones get a flat, uncropped cover: no drift, no re-render loop.
+    if (reduce || (typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches)) return
     idle.current.forEach((control) => control.stop())
     idle.current = [
       animate(mx, [0, 0.22, -0.18, 0], { duration: 9, repeat: Infinity, ease: "easeInOut" }),
@@ -402,11 +405,11 @@ export function TiltCover({ children, className = "" }: { children: React.ReactN
     >
       <motion.div
         aria-hidden="true"
-        className="absolute inset-0 rounded-[6px] bg-blue"
+        className="hc-tilt-back absolute inset-0 rounded-[6px] bg-blue"
         style={{ x: backX, y: backY, rotate: 4 }}
       />
       <motion.div
-        className="hc-cover-host relative overflow-hidden rounded-[6px] shadow-[0_30px_60px_-24px_rgba(34,34,31,0.45)]"
+        className="hc-cover-host hc-tilt-card relative overflow-hidden rounded-[6px] shadow-[0_30px_60px_-24px_rgba(34,34,31,0.45)]"
         initial={reduce ? false : { opacity: 0, y: 24, rotate: -3 }}
         animate={{ opacity: 1, y: 0, rotate: -1.5 + rot.x * 3, rotateX: -rot.y * 10, rotateY: rot.x * 12 }}
         transition={{ type: "spring", stiffness: 140, damping: 18 }}
@@ -433,31 +436,36 @@ function useSpringOffset(value: ReturnType<typeof useSpring>, factor: number) {
   return out
 }
 
-/** Decorative waveform scrubber. Bar heights are seeded per episode; played bars are vivid. */
-function Waveform({
+/**
+ * Progress scrubber: a seeded waveform (decorative; bars never reflect the audio) over a rail
+ * with a thumb. Played vs unplayed is one clip edge, so there is no "head" bar that can look
+ * taller than the rest. Chapter starts are small gaps cut into the rail, not dots on the bars.
+ */
+const BAR_COUNT = 64
+const BAR_AREA = 40
+
+function Scrubber({
   seed,
   time,
   duration,
   chapters,
   onSeek,
-  playing,
 }: {
   seed: string
   time: number
   duration: number
   chapters: EpisodeData["chapters"]
   onSeek: (seconds: number) => void
-  playing: boolean
 }) {
   const track = useRef<HTMLDivElement | null>(null)
   const [hover, setHover] = useState<number | null>(null)
   const [dragging, setDragging] = useState(false)
-  const pct = duration ? Math.min(1, time / duration) : 0
-  const bars = useMemo(() => waveBars(seed, 64), [seed])
+  const pct = duration ? Math.max(0, Math.min(1, time / duration)) : 0
+  const bars = useMemo(() => waveBars(seed, BAR_COUNT), [seed])
 
   const ratioAt = (clientX: number) => {
     const box = track.current?.getBoundingClientRect()
-    if (!box) return 0
+    if (!box || !box.width) return 0
     return Math.max(0, Math.min(1, (clientX - box.left) / box.width))
   }
   const chapterAt = (seconds: number) => {
@@ -465,10 +473,16 @@ function Waveform({
     for (const c of chapters) if (c.start != null && c.start <= seconds) title = c.title
     return title
   }
+  const barRow = (color: (index: number) => string) => (
+    <div className="absolute inset-x-0 top-0 flex items-center gap-[2px]" style={{ height: BAR_AREA }}>
+      {bars.map((height, index) => (
+        <span key={index} className="flex-1 rounded-full" style={{ height: Math.round(height * BAR_AREA), background: color(index) }} />
+      ))}
+    </div>
+  )
 
   return (
     <div
-      ref={track}
       role="slider"
       tabIndex={0}
       aria-label="Seek"
@@ -476,7 +490,7 @@ function Waveform({
       aria-valuemax={Math.round(duration)}
       aria-valuenow={Math.round(time)}
       aria-valuetext={`${formatTime(time)} of ${formatTime(duration)}`}
-      className="relative h-16 cursor-pointer touch-none rounded-2xl bg-white px-3 ring-1 ring-line select-none"
+      className="relative h-[68px] cursor-pointer touch-none px-2 select-none"
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId)
         setDragging(true)
@@ -484,10 +498,11 @@ function Waveform({
       }}
       onPointerMove={(event) => {
         const ratio = ratioAt(event.clientX)
-        setHover(ratio)
+        if (event.pointerType === "mouse") setHover(ratio)
         if (dragging) onSeek(ratio * duration)
       }}
       onPointerUp={() => setDragging(false)}
+      onPointerCancel={() => setDragging(false)}
       onPointerLeave={() => !dragging && setHover(null)}
       onKeyDown={(event) => {
         if (event.key === "ArrowRight") onSeek(time + 5)
@@ -498,60 +513,60 @@ function Waveform({
         event.preventDefault()
       }}
     >
-      <div className="absolute inset-x-3 inset-y-0 flex items-center gap-[3px]">
-        {bars.map((height, index) => {
-          const at = (index + 0.5) / bars.length
-          const played = at <= pct
-          const hovered = hover != null && at <= hover && !played
-          return (
-            <motion.span
-              key={index}
-              className="flex-1 rounded-full"
-              style={{
-                height: `${height * 100}%`,
-                background: played ? (index / bars.length > pct - 0.03 ? "#f58646" : "#2557db") : hovered ? "#9db3f2" : "#dddcd3",
-              }}
-              animate={playing && played && index / bars.length > pct - 0.05 ? { scaleY: [1, 1.25, 1] } : { scaleY: 1 }}
-              transition={{ duration: 0.5, repeat: playing ? Infinity : 0 }}
-            />
-          )
-        })}
+      <div ref={track} className="relative h-full">
+        {/* unplayed bars (grey), then the same bars in blue clipped at the playhead */}
+        {barRow(() => "#d9d8cf")}
+        <div className="absolute inset-0" style={{ clipPath: `inset(0 ${((1 - pct) * 100).toFixed(2)}% 0 0)` }}>
+          {barRow(() => "#2557db")}
+        </div>
+
+        {/* rail */}
+        <div className="absolute inset-x-0 h-[4px] rounded-full bg-ink/15" style={{ top: BAR_AREA + 14 }}>
+          <div className="h-full rounded-full bg-cobalt" style={{ width: `${pct * 100}%` }} />
+          {chapters.map((chapter) =>
+            chapter.start != null && chapter.start > 0 && duration && chapter.start < duration ? (
+              <span
+                key={chapter.id}
+                aria-hidden="true"
+                className="absolute top-0 h-full w-[2px] -translate-x-1/2 bg-paper"
+                style={{ left: `${(chapter.start / duration) * 100}%` }}
+              />
+            ) : null,
+          )}
+        </div>
+
+        {/* thumb */}
+        <span
+          aria-hidden="true"
+          className={`absolute size-[18px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-cobalt bg-paper shadow-[0_2px_6px_rgba(34,34,31,0.28)] transition-transform duration-150 ${dragging ? "scale-125" : ""}`}
+          style={{ left: `${pct * 100}%`, top: BAR_AREA + 16 }}
+        />
+
+        <AnimatePresence>
+          {hover != null && duration ? (
+            <motion.div
+              key="tip"
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 4 }}
+              transition={{ duration: 0.14 }}
+              className="pointer-events-none absolute bottom-full mb-2 max-w-[min(300px,86vw)] -translate-x-1/2 truncate rounded-lg bg-ink px-2.5 py-1.5 text-[12px] whitespace-nowrap text-paper shadow-lg"
+              style={{ left: `clamp(min(150px,43vw), ${hover * 100}%, calc(100% - min(150px,43vw)))` }}
+            >
+              <span className="font-mono tabular-nums">{formatTime(hover * duration)}</span>
+              {chapterAt(hover * duration) ? <span className="text-paper/70"> · {chapterAt(hover * duration)}</span> : null}
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
       </div>
-      {chapters.map((chapter) =>
-        chapter.start != null && chapter.start > 0 && duration ? (
-          <span
-            key={chapter.id}
-            aria-hidden="true"
-            className="absolute bottom-1.5 size-[5px] -translate-x-1/2 rounded-full bg-ink/40"
-            style={{ left: `calc(12px + (100% - 24px) * ${chapter.start / duration})` }}
-          />
-        ) : null,
-      )}
-      <motion.span
-        aria-hidden="true"
-        className="absolute top-2 bottom-2 w-[2px] -translate-x-1/2 rounded-full bg-ink"
-        style={{ left: `calc(12px + (100% - 24px) * ${pct})` }}
-      />
-      <AnimatePresence>
-        {hover != null ? (
-          <motion.div
-            key="tip"
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 4 }}
-            transition={{ duration: 0.14 }}
-            className="pointer-events-none absolute bottom-full mb-2 -translate-x-1/2 rounded-lg bg-ink px-2.5 py-1.5 text-[11px] whitespace-nowrap text-paper shadow-lg"
-            style={{ left: `calc(12px + (100% - 24px) * ${hover})` }}
-          >
-            <span className="font-mono tabular-nums">{formatTime(hover * duration)}</span>
-            {chapterAt(hover * duration) ? <span className="text-paper/60"> · {chapterAt(hover * duration)}</span> : null}
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
     </div>
   )
 }
 
+/**
+ * Seeded, decorative bar heights in 0.3-1. Smoothed, then peak-normalised so the tallest bar is
+ * exactly 1, with the first and last few bars eased in so no single edge bar can stand out.
+ */
 function waveBars(seed: string, count: number): number[] {
   let state = 2166136261
   for (const char of seed) state = Math.imul(state ^ char.charCodeAt(0), 16777619) >>> 0
@@ -560,18 +575,21 @@ function waveBars(seed: string, count: number): number[] {
     state = Math.imul(state ^ (state >>> 13), 3266489909) >>> 0
     return ((state ^= state >>> 16) >>> 0) / 4294967296
   }
-  const raw = Array.from({ length: count }, (_, i) => 0.35 + 0.45 * rand() + 0.2 * Math.sin(i / 3.1))
-  return raw.map((value, i) => {
-    const prev = raw[i - 1] ?? value
-    const next = raw[i + 1] ?? value
-    return Math.max(0.18, Math.min(0.92, (prev + value * 2 + next) / 4))
+  const raw = Array.from({ length: count }, (_, i) => 0.4 + 0.4 * rand() + 0.2 * Math.sin(i / 3.1))
+  const smooth = raw.map((value, i) => ((raw[i - 1] ?? value) + value * 2 + (raw[i + 1] ?? value)) / 4)
+  const peak = Math.max(...smooth)
+  const edge = 4
+  return smooth.map((value, i) => {
+    const ease = Math.min(1, (Math.min(i, count - 1 - i) + 1) / edge)
+    const taper = 0.6 + 0.4 * ease
+    return Math.max(0.3, Math.min(1, (value / peak) * taper))
   })
 }
 
 function Chapters({ episode, active, onSeek }: { episode: EpisodeData; active: number; onSeek: (s: number) => void }) {
   return (
     <div>
-      <h2 className="hc-display text-[28px]">Chapters</h2>
+      <h2 className="hc-display text-[26px] md:text-[28px]">Chapters</h2>
       <LayoutGroup id={`chapters-${episode.id}`}>
         <ol className="mt-4">
           {episode.chapters.map((chapter, index) => {
@@ -590,7 +608,7 @@ function Chapters({ episode, active, onSeek }: { episode: EpisodeData; active: n
                   <span className={`text-[16px] leading-snug transition-transform duration-200 group-hover:translate-x-1 ${isActive ? "font-medium text-ink" : "text-ink/75"}`}>
                     {chapter.title}
                   </span>
-                  <span className={`font-mono text-[12px] tabular-nums ${isActive ? "text-cobalt" : "text-ink/45"}`}>
+                  <span className={`font-mono text-[13px] tabular-nums ${isActive ? "text-cobalt" : "text-ink/60"}`}>
                     {chapter.start != null ? formatTime(chapter.start) : "—"}
                   </span>
                 </button>
@@ -616,19 +634,21 @@ function Transcript({
 }) {
   const [tab, setTab] = useState<"transcript" | "sources">("transcript")
   const box = useRef<HTMLDivElement | null>(null)
-  const [follow, setFollow] = useState(true)
-  const programmatic = useRef(false)
+  // Auto-follow only ever scrolls THIS box (container.scrollTo), never the page, and never uses
+  // scrollIntoView. It stands down for a few seconds after the reader touches, wheels or keys in it.
+  const lastUserInput = useRef(0)
+  const touched = () => (lastUserInput.current = Date.now())
 
   useEffect(() => {
-    if (!follow || tab !== "transcript" || active < 0) return
+    if (tab !== "transcript" || active < 0) return
+    if (Date.now() - lastUserInput.current < 6000) return
     const container = box.current
     const node = container?.querySelector<HTMLElement>(`[data-line="${active}"]`)
     if (!container || !node) return
-    programmatic.current = true
-    container.scrollTo({ top: node.offsetTop - container.clientHeight / 3, behavior: "smooth" })
-    const timer = window.setTimeout(() => (programmatic.current = false), 600)
-    return () => window.clearTimeout(timer)
-  }, [active, follow, tab])
+    const top = Math.max(0, node.offsetTop - container.clientHeight / 3)
+    if (Math.abs(container.scrollTop - top) < 4) return
+    container.scrollTo({ top, behavior: "smooth" })
+  }, [active, tab])
 
   return (
     <div className="min-w-0">
@@ -640,7 +660,7 @@ function Transcript({
             aria-selected={tab === id}
             type="button"
             onClick={() => setTab(id)}
-            className={`relative pb-3 font-serif text-[28px] tracking-[-0.03em] transition-colors ${tab === id ? "text-ink" : "text-ink/35 hover:text-ink/60"}`}
+            className={`relative pb-3 font-serif text-[24px] md:text-[28px] tracking-[-0.03em] transition-colors ${tab === id ? "text-ink" : "text-ink/35 hover:text-ink/60"}`}
           >
             {id === "transcript" ? "Transcript" : "Sources"}
             {tab === id ? <motion.span layoutId={`tab-${episode.id}`} className="absolute inset-x-0 -bottom-px h-[2px] bg-ink" /> : null}
@@ -652,36 +672,24 @@ function Transcript({
           <motion.div key="t" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }} className="relative">
             <div
               ref={box}
-              onScroll={() => {
-                if (!programmatic.current) setFollow(false)
-              }}
-              className="relative max-h-[540px] overflow-y-auto pt-3 pr-2 pb-10 [scrollbar-width:thin] [mask-image:linear-gradient(to_bottom,transparent,black_20px,black_calc(100%-48px),transparent)]"
+              onWheel={touched}
+              onTouchStart={touched}
+              onTouchMove={touched}
+              onPointerDown={touched}
+              onKeyDown={touched}
+              className="relative max-h-[min(62dvh,540px)] overflow-y-auto overscroll-contain pt-3 pr-1 pb-10 md:pr-2 [scrollbar-width:thin] [mask-image:linear-gradient(to_bottom,transparent,black_20px,black_calc(100%-48px),transparent)]"
             >
               {episode.lines.map((line, index) => (
                 <TranscriptLine key={index} line={line} index={index} active={index === active} onSeek={onSeek} canSeek={canSeek} />
               ))}
             </div>
-            <AnimatePresence>
-              {!follow && active >= 0 ? (
-                <motion.button
-                  type="button"
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 10 }}
-                  onClick={() => setFollow(true)}
-                  className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-[12px] text-paper shadow-lg"
-                >
-                  Jump to now ↓
-                </motion.button>
-              ) : null}
-            </AnimatePresence>
           </motion.div>
         ) : (
           <motion.ul key="s" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }}>
             {episode.sources.length ? (
               episode.sources.map((source) => (
                 <li key={source.url} className="border-b border-line py-4">
-                  {source.chapter ? <span className="block text-[11px] text-ink/45">{source.chapter}</span> : null}
+                  {source.chapter ? <span className="block text-[13px] text-ink/60">{source.chapter}</span> : null}
                   <a
                     href={source.url}
                     target="_blank"
@@ -724,7 +732,7 @@ function TranscriptLine({
       onClick={() => line.start != null && onSeek(line.start)}
       animate={{ backgroundColor: active ? "rgba(37,87,219,0.06)" : "rgba(255,255,255,0)" }}
       transition={{ duration: 0.3 }}
-      className="group relative block w-full rounded-xl px-4 py-3.5 text-left transition-colors enabled:hover:bg-ink/[0.03] disabled:cursor-default"
+      className="group relative block w-full rounded-xl px-3 py-3.5 text-left md:px-4 transition-colors enabled:hover:bg-ink/[0.03] disabled:cursor-default"
     >
       <motion.span
         aria-hidden="true"
@@ -732,11 +740,11 @@ function TranscriptLine({
         animate={{ scaleY: active ? 1 : 0 }}
         transition={{ type: "spring", stiffness: 400, damping: 30 }}
       />
-      <span className="flex items-baseline gap-2 text-[11px] text-ink/40">
+      <span className="flex items-baseline gap-2 text-[12px] text-ink/60">
         <span className="tracking-[0.08em] uppercase">{line.name}</span>
         {line.start != null ? <span className="font-mono tabular-nums">{formatTime(line.start)}</span> : null}
       </span>
-      <span className={`mt-1 block text-[16px] leading-[1.65] transition-colors ${active ? "text-ink" : "text-ink/80"}`}>{line.text}</span>
+      <span className={`mt-1 block text-[17px] leading-[1.6] transition-colors md:text-[16px] md:leading-[1.65] ${active ? "text-ink" : "text-ink/80"}`}>{line.text}</span>
       {line.sources.length ? (
         <span className="mt-1.5 flex flex-wrap gap-3">
           {line.sources.map((url) => (
@@ -746,7 +754,7 @@ function TranscriptLine({
               target="_blank"
               rel="noreferrer"
               onClick={(event) => event.stopPropagation()}
-              className="text-[11px] text-ink/45 underline decoration-line underline-offset-[3px] hover:text-ink"
+              className="text-[13px] text-ink/60 underline decoration-line underline-offset-[3px] hover:text-ink"
             >
               ↗ {sourceLabel(url)}
             </a>

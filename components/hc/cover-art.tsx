@@ -1,4 +1,5 @@
 import React, { useId } from "react"
+import { Asterisk } from "@/components/hc/brand-mark"
 import type { CoverArtKind, CoverTheme } from "@/components/hc/episode-data"
 
 const BG: Record<CoverTheme, string> = {
@@ -45,7 +46,7 @@ export function CoverArt({
         <>
           <div className="hc-cover-top hc-d3" style={{ fontSize: "max(8px, 3cqw)" }}>
             <span>{label}</span>
-            <span aria-hidden="true">✳</span>
+            <Asterisk size={Math.round(16)} className="hc-cover-asterisk" />
           </div>
           <div className="hc-cover-title hc-d3" style={{ fontSize: words.join(" ").length <= 8 ? "14cqw" : words.join(" ").length <= 14 ? "12.5cqw" : "10.5cqw" }}>
             {words.join(" ")} {words.length ? <br /> : null}

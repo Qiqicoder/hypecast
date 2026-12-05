@@ -312,3 +312,20 @@ body:has([data-immersive]) .hc-chrome {
 @media (prefers-reduced-motion: reduce) {
   .hc-cover-img { animation: none; }
 }
+
+.hc-cover-asterisk {
+  width: 1.7em;
+  height: 1.7em;
+  margin: -0.35em -0.2em 0 0;
+}
+
+/* Phones: flat cover. The tilt card and its offset back card are desktop-only flourishes;
+   without this the rotated card and entrance offset can clip against the header. */
+@media (max-width: 767px) {
+  .hc-tilt-back { display: none; }
+  .hc-tilt-card {
+    transform: none !important;
+    border-radius: 14px;
+    box-shadow: 0 18px 40px -22px rgba(34, 34, 31, 0.5);
+  }
+}

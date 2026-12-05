@@ -16,7 +16,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const description = SITE_DESCRIPTION
   // Same stored v4 OG path as daily episodes (/api/covers/{id}?format=og) when a PNG was stored (mix).
   const storedOg = job && (await storedCoverIds()).has(job.id) ? `/api/covers/${encodeURIComponent(job.id)}?format=og` : null
-  const images = storedOg ? [new URL(storedOg, appUrl()).toString()] : undefined
+  // No stored cover (plain takes): fall back to the site card so link previews are never blank.
+  const images = [new URL(storedOg ?? "/opengraph-image", appUrl()).toString()]
   return {
     title,
     description,

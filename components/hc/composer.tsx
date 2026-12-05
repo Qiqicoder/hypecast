@@ -1,5 +1,6 @@
 "use client"
 
+import { Asterisk } from "@/components/hc/brand-mark"
 import React from "react"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { useRouter } from "next/navigation"
@@ -216,7 +217,7 @@ export function Composer({ hints = [] }: { hints?: StoryHint[] }) {
                 animate={sending ? { rotate: 360 } : { rotate: ready ? 0 : -90 }}
                 transition={sending ? { duration: 0.9, repeat: Infinity, ease: "linear" } : { type: "spring", stiffness: 300, damping: 20 }}
               >
-                {sending ? "✳" : "↑"}
+                {sending ? <Asterisk size={14} /> : "↑"}
               </motion.span>
             </motion.button>
           </div>

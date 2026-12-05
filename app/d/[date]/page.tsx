@@ -17,8 +17,8 @@ export async function generateMetadata({ params }: { params: Promise<{ date: str
     return {
       title: "HypeCast Daily",
       description: SITE_DESCRIPTION,
-      openGraph: { title: SITE_TITLE, description: SITE_DESCRIPTION },
-      twitter: { card: "summary_large_image", title: SITE_TITLE, description: SITE_DESCRIPTION },
+      openGraph: { title: SITE_TITLE, description: SITE_DESCRIPTION, images: [new URL("/opengraph-image", appUrl()).toString()] },
+      twitter: { card: "summary_large_image", title: SITE_TITLE, description: SITE_DESCRIPTION, images: [new URL("/twitter-image", appUrl()).toString()] },
     }
   }
   const title = dailyOgTitle(episode.title, episode.date)
@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: { params: Promise<{ date: str
   // Link preview: prefer the stored v4 OG PNG; fall back to the stored cover_url (legacy SVG).
   const storedOg = (await storedCoverIds()).has(episode.id) ? `/api/covers/${encodeURIComponent(episode.id)}?format=og` : null
   const ogSource = storedOg ?? episode.coverUrl
-  const images = ogSource ? [new URL(ogSource, appUrl()).toString()] : undefined
+  const images = [new URL(ogSource ?? "/opengraph-image", appUrl()).toString()]
   return {
     title: episode.title,
     description,
