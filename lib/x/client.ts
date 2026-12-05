@@ -20,6 +20,7 @@ export function createXClient(now = new Date()): XClient {
 
 export class MockXClient implements XClient {
   readonly replies: XReply[] = []
+  private billed = 0
   private readonly fixture: ReturnType<typeof resolveFixture>
 
   constructor(now = new Date()) {
@@ -35,11 +36,21 @@ export class MockXClient implements XClient {
   }
 
   async getPost(id: string): Promise<XPost | null> {
-    return this.fixture.posts.get(id) ?? null
+    const post = this.fixture.posts.get(id) ?? null
+    if (post) this.billed += 1
+    return post
   }
 
   async searchConversation(conversationId: string, max = 10): Promise<XPost[]> {
-    return (this.fixture.replies.get(conversationId) ?? []).slice(0, max)
+    const found = (this.fixture.replies.get(conversationId) ?? []).slice(0, max)
+    this.billed += found.length
+    return found
+  }
+
+  drainBilledPosts(): number {
+    const count = this.billed
+    this.billed = 0
+    return count
   }
 
   async replyTo(postId: string, text: string): Promise<XReply> {
@@ -72,6 +83,14 @@ export const MENTIONS_PAGE_SIZE = 10
 export const MENTIONS_MAX_PAGES = 3
 
 class LiveXClient implements XClient {
+  private billed = 0
+
+  drainBilledPosts(): number {
+    const count = this.billed
+    this.billed = 0
+    return count
+  }
+
   async getMentions(sinceId?: string): Promise<MentionsPage> {
     const botId = process.env.X_BOT_USER_ID?.trim()
     if (!botId) throw new Error("X_BOT_USER_ID is not set.")
@@ -110,7 +129,9 @@ class LiveXClient implements XClient {
     if (response.status === 404) return null
     if (!response.ok) throw new Error(`X post ${id} failed (${response.status}).`)
     const payload = (await response.json()) as TweetPayload
-    return mapTweetPage(payload).posts[0] ?? null
+    const post = mapTweetPage(payload).posts[0] ?? null
+    if (post) this.billed += 1
+    return post
   }
 
   async searchConversation(conversationId: string, max = 10): Promise<XPost[]> {
@@ -121,8 +142,10 @@ class LiveXClient implements XClient {
     url.searchParams.set("expansions", EXPANSIONS)
     url.searchParams.set("user.fields", USER_FIELDS)
     const payload = await xGet(url)
-    return mapTweetPage(payload)
-      .posts.filter((post) => post.id !== conversationId)
+    const page = mapTweetPage(payload)
+    // Billed for every post the search returned, including the root and anything we drop below.
+    this.billed += page.posts.length
+    return page.posts.filter((post) => post.id !== conversationId)
       .slice(0, max)
   }
 

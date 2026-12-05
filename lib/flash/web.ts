@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomUUID } from "node:crypto"
 import { isIP } from "node:net"
-import { hypecastPaused, intEnv, pacificDay, readCap } from "@/lib/flash/limits"
+import { ESTIMATED_POSTS_PER_STORY, hypecastPaused, intEnv, pacificDay, readCap } from "@/lib/flash/limits"
 import { insertFlash, listFlashes, usageFor } from "@/lib/flash/store"
 import type { FlashJob } from "@/lib/flash/types"
 import { admit, type Admission, type QuotaRule } from "@/lib/flash/web-quota"
@@ -190,9 +190,10 @@ export async function createWebTake(ids: string[], ip: string, now = new Date())
   )
   if (existing) return { kind: "existing", job: existing }
 
-  // Each link costs one post read plus one conversation search.
+  // reads counts posts returned by X. A link costs about ESTIMATED_POSTS_PER_STORY posts
+  // (the post, a quoted post, 10 replies and a share of one 10-post related search).
   const usage = await usageFor(day)
-  if (usage.reads + ids.length * 2 > readCap()) return { kind: "capacity" }
+  if (usage.reads + ids.length * ESTIMATED_POSTS_PER_STORY > readCap()) return { kind: "capacity" }
 
   const admission = await admit(quotaRules(ip, now), now)
   if (!admission.ok) return { kind: "limited", admission }

@@ -34,7 +34,7 @@ import type { FlashJob } from "@/lib/flash/types"
 import { wantsStop } from "@/lib/x/ack"
 import { getUserById, saveUser } from "@/lib/x/store"
 import { postUrl } from "@/lib/x/fixture"
-import type { XClient, XPost, XUser } from "@/lib/x/types"
+import { billedPosts, type XClient, type XPost, type XUser } from "@/lib/x/types"
 
 export async function ingestFlash(
   post: XPost,
@@ -46,6 +46,7 @@ export async function ingestFlash(
   if (!author) return { queued: false, replied: false }
   const handle = author.username.replace(/^@/, "")
   const day = pacificDay(now)
+  // The mention itself is one post returned by the mentions timeline (billed as an owned read).
   await bumpUsage(day, (usage) => {
     usage.reads += 1
   })
@@ -196,6 +197,7 @@ export async function ingestFlash(
   else {
     job.cachedText.ackAttempts = ack.attempts
     job.cachedText.ackNextAt = ack.nextReplyAt
+    if (ack.error) job.cachedText.ackError = ack.error
   }
   await saveFlash(job)
   return { queued: true, replied: Boolean(ack.id) }
@@ -236,8 +238,9 @@ async function readParent(post: XPost, client: XClient): Promise<ParentRead> {
   const thread = await resolveThread(post, client)
   if (thread.bare || !thread.rootId) return { ok: false, reason: "deleted" }
   const parent = await client.getPost(thread.rootId)
+  const posts = billedPosts(client, parent ? 1 : 0)
   await bumpUsage(pacificDay(new Date()), (usage) => {
-    usage.reads += 1
+    usage.reads += posts
   })
   if (!parent) return { ok: false, reason: "deleted" }
   if (parent.visibility === "protected") return { ok: false, reason: "protected" }
@@ -420,6 +423,7 @@ async function handleStackCommand(
   else {
     job.cachedText.ackAttempts = ack.attempts
     job.cachedText.ackNextAt = ack.nextReplyAt
+    if (ack.error) job.cachedText.ackError = ack.error
   }
   await saveFlash(job)
   return { queued: true, replied: Boolean(ack.id) }
@@ -494,8 +498,9 @@ async function resolveThread(post: XPost, client: XClient): Promise<{ bare: bool
   let current = parent.id
   for (let hop = 0; hop < 5; hop += 1) {
     const ancestor = await client.getPost(current)
+    const posts = billedPosts(client, ancestor ? 1 : 0)
     await bumpUsage(pacificDay(new Date()), (usage) => {
-      usage.reads += 1
+      usage.reads += posts
     })
     if (!ancestor) return { bare: false, rootId: current }
     if (ancestor.authorId !== bot) {

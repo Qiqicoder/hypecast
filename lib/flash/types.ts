@@ -46,6 +46,10 @@ export interface FlashCache {
   readyAttempts?: number
   ackNextAt?: string | null
   readyNextAt?: string | null
+  /** Why the ready reply was not posted (status and X message, no secrets). Set when it fails or gives up. */
+  readyError?: string
+  /** Why the first reply was not posted. */
+  ackError?: string
   suppressReady?: boolean
   /** "web" for takes submitted on /make. Web takes never reply on X. */
   origin?: "x" | "web"

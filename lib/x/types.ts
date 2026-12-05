@@ -40,6 +40,16 @@ export interface XClient {
   getPost(id: string): Promise<XPost | null>
   searchConversation(conversationId: string, max?: number): Promise<XPost[]>
   replyTo(postId: string, text: string): Promise<XReply>
+  /**
+   * Posts returned (so billed) by getPost and searchConversation since the last drain. X bills per
+   * post returned, not per call or per post kept. Optional: a client without it counts 1 per call.
+   */
+  drainBilledPosts?(): number
+}
+
+/** Billed posts since the last drain, or `fallback` when the client does not track them. */
+export function billedPosts(client: XClient, fallback = 1): number {
+  return client.drainBilledPosts ? client.drainBilledPosts() : fallback
 }
 
 export type MentionStatus =

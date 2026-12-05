@@ -3,10 +3,32 @@ import { bumpUsage, usageFor } from "@/lib/flash/store"
 import { textForXReply } from "@/lib/flash/templates"
 import type { XClient } from "@/lib/x/types"
 
-const BACKOFF_MS = [5_000, 15_000, 45_000]
+const BACKOFF_MS = [5_000, 15_000, 45_000, 120_000, 300_000]
+
+/** HTTP status from an error thrown by the X client ("X reply failed (403). ..."), or null (timeout, network). */
+export function replyErrorStatus(error: unknown): number | null {
+  const message = error instanceof Error ? error.message : String(error)
+  const match = message.match(/\((\d{3})\)/)
+  return match ? Number(match[1]) : null
+}
+
+/** A 4xx other than 408/429 is X refusing this reply. Retrying the same request cannot succeed. */
+export function isPermanentReplyError(status: number | null): boolean {
+  return status !== null && status >= 400 && status < 500 && status !== 408 && status !== 429
+}
+
+/** Short, secret-free description of a failed reply for the job record. */
+export function describeReplyError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error)
+  return message.replace(/\s+/g, " ").slice(0, 240)
+}
 
 export interface ReplyAttempt {
   id: string | null
+  /** Last failure, kept on the job so a held reply can be explained later. */
+  error?: string
+  /** True when the reply was posted under the fallback post, not the mention. */
+  usedFallback?: boolean
   attempts: number
   nextReplyAt: string | null
   gaveUp: boolean
@@ -26,8 +48,17 @@ export async function deliverReply(options: {
   receivedAt: string
   attempts: number
   nextReplyAt: string | null
+  /**
+   * When X refuses the reply to `mentionId` with a 4xx (self-serve API only allows replies to a post
+   * that mentions us), try once as a reply to this post instead, normally our own earlier reply in
+   * the same thread. A reply to our own post is always allowed.
+   */
+  fallbackReplyTo?: string | null
+  /** Total attempts for transient errors (429, 5xx, timeouts). Default 3. */
+  maxAttempts?: number
 }): Promise<ReplyAttempt> {
   const { client, mentionId, text, handle, now, receivedAt } = options
+  const maxAttempts = Math.max(1, options.maxAttempts ?? 3)
   let attempts = options.attempts
   if (options.nextReplyAt && Date.parse(options.nextReplyAt) > now.getTime()) {
     return { id: null, attempts, nextReplyAt: options.nextReplyAt, gaveUp: false }
@@ -45,6 +76,7 @@ export async function deliverReply(options: {
     console.info(`Dry-run reply to ${mentionId}: ${outbound}`)
     return { id: "dry-run", attempts, nextReplyAt: null, gaveUp: false }
   }
+  let lastError: unknown
   try {
     const reply = await client.replyTo(mentionId, outbound)
     await bumpUsage(day, (row) => {
@@ -52,12 +84,29 @@ export async function deliverReply(options: {
     })
     return { id: reply.id, attempts, nextReplyAt: null, gaveUp: false }
   } catch (error) {
-    attempts += 1
-    console.error(`Reply to ${mentionId} failed (${attempts}/3)`, error)
-    if (attempts >= 3) return { id: null, attempts, nextReplyAt: null, gaveUp: true }
-    const wait = BACKOFF_MS[Math.min(attempts - 1, BACKOFF_MS.length - 1)] ?? 45_000
-    return { id: null, attempts, nextReplyAt: new Date(now.getTime() + wait).toISOString(), gaveUp: false }
+    lastError = error
+    console.error(`Reply to ${mentionId} failed`, describeReplyError(error))
   }
+  const status = replyErrorStatus(lastError)
+  const permanent = isPermanentReplyError(status)
+  if (permanent && options.fallbackReplyTo && options.fallbackReplyTo !== mentionId) {
+    try {
+      const reply = await client.replyTo(options.fallbackReplyTo, outbound)
+      await bumpUsage(day, (row) => {
+        row.replies += 1
+      })
+      return { id: reply.id, attempts, nextReplyAt: null, gaveUp: false, usedFallback: true }
+    } catch (error) {
+      lastError = error
+      console.error(`Fallback reply for ${mentionId} failed`, describeReplyError(error))
+    }
+  }
+  attempts += 1
+  const error = describeReplyError(lastError)
+  // A refusal (403 and friends) will not change on retry: give up now instead of burning attempts.
+  if (permanent || attempts >= maxAttempts) return { id: null, attempts: Math.max(attempts, permanent ? maxAttempts : attempts), nextReplyAt: null, gaveUp: true, error }
+  const wait = BACKOFF_MS[Math.min(attempts - 1, BACKOFF_MS.length - 1)] ?? 300_000
+  return { id: null, attempts, nextReplyAt: new Date(now.getTime() + wait).toISOString(), gaveUp: false, error }
 }
 
 export function secondReplyAllowed(): boolean {

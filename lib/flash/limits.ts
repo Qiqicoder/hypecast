@@ -27,9 +27,18 @@ export function readyReplyEnabled(): boolean {
   return process.env.READY_REPLY_ENABLED !== "false"
 }
 
+/**
+ * Daily cap on X *posts read* (X bills per post returned, not per call).
+ * Until 2026-12-05 this counted calls (default 100, about 630 posts at the observed 6.3 posts per
+ * call). The default is converted to the new unit so headroom is unchanged; the value is not a policy change.
+ */
+export const X_READ_DAILY_CAP_DEFAULT = 630
 export function readCap(): number {
-  return intEnv("X_READ_DAILY_CAP", 100)
+  return intEnv("X_READ_DAILY_CAP", X_READ_DAILY_CAP_DEFAULT)
 }
+
+/** Posts one story may cost: 1 root, ~1 quoted, 10 replies and 10 related (search min page is 10). */
+export const ESTIMATED_POSTS_PER_STORY = 22
 
 export function maxUsersPerDay(): number {
   return intEnv("FLASH_MAX_USERS_PER_DAY", 5)

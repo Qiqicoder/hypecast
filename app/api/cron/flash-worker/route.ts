@@ -1,4 +1,5 @@
 import { after, NextResponse } from "next/server"
+import { checkSpend } from "@/lib/flash/spend"
 import { runFlashWorker } from "@/lib/flash/worker"
 import { cronAuthorized } from "@/lib/x/cron"
 
@@ -25,6 +26,7 @@ async function run(request: Request) {
   const startedAt = Date.now()
   after(async () => {
     try {
+      await checkSpend()
       let processed = 0
       // Keep going while there is time for another job (a job takes up to ~4 min).
       while (Date.now() - startedAt < 60_000 && processed < 3) {

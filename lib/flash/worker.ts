@@ -48,7 +48,7 @@ import { alignChunkLines } from "@/lib/audio/align"
 import { createXClient } from "@/lib/x/client"
 import { postUrl } from "@/lib/x/fixture"
 import { getUserById } from "@/lib/x/store"
-import type { XClient, XPost } from "@/lib/x/types"
+import { billedPosts, type XClient, type XPost } from "@/lib/x/types"
 
 const TEN_MINUTES = 10 * 60 * 1000
 const MAX_ATTEMPTS = 2
@@ -118,6 +118,7 @@ async function ensureAck(job: FlashJob, client: XClient, now: Date): Promise<voi
     nextReplyAt: job.cachedText.ackNextAt ?? null,
   })
   job.cachedText.ackAttempts = sent.attempts
+  if (sent.error) job.cachedText.ackError = sent.error
   if (sent.id) {
     job.ackReplyPostId = sent.id
     job.cachedText.ackNextAt = null
@@ -143,8 +144,9 @@ async function readThread(job: FlashJob, client: XClient): Promise<void> {
   job.status = "reading"
   await saveFlash(job)
   const root = await client.getPost(job.rootPostId ?? job.conversationId)
+  const posts = billedPosts(client, root ? 1 : 0)
   await bumpUsage(pacificDay(new Date(job.receivedAt)), (usage) => {
-    usage.reads += 1
+    usage.reads += posts
   })
   if (!root) {
     job.cachedText.reason = "deleted"
@@ -185,8 +187,9 @@ async function readWebThreads(job: FlashJob, client: XClient): Promise<void> {
   let firstReason: FailReason | null = null
   for (const id of ids) {
     const post = await client.getPost(id)
+    const posts = billedPosts(client, post ? 1 : 0)
     await bumpUsage(pacificDay(new Date(job.receivedAt)), (usage) => {
-      usage.reads += 1
+      usage.reads += posts
     })
     const reason: FailReason | null = !post ? "deleted" : post.visibility === "protected" ? "protected" : contentLanguage(post.text) ? null : "non_english"
     if (reason || !post) {
@@ -196,8 +199,9 @@ async function readWebThreads(job: FlashJob, client: XClient): Promise<void> {
     let replies: CachedPost[] = []
     if (!skipEarlyConversationSearch()) {
       const found = await client.searchConversation(post.conversationId || post.id, perThread)
+      const posts = billedPosts(client, found.length)
       await bumpUsage(pacificDay(new Date(job.receivedAt)), (usage) => {
-        usage.reads += 1
+        usage.reads += posts
       })
       replies = found.filter((reply) => reply.id !== post.id).slice(0, perThread).map(toCached)
     }
@@ -246,9 +250,10 @@ async function research(job: FlashJob): Promise<void> {
     )
     job.cachedText.research = found
     markStage(job, "researched")
-    if (found.xCalls) {
+    // X bills per post returned. xPostsRead counts every post the research calls returned.
+    if (found.xPostsRead) {
       await bumpUsage(pacificDay(new Date(job.receivedAt)), (usage) => {
-        usage.reads += found.xCalls
+        usage.reads += found.xPostsRead
       })
     }
     await saveFlash(job)
@@ -490,16 +495,23 @@ async function rememberSecond(job: FlashJob, client: XClient, now: Date, text: s
     receivedAt: job.receivedAt,
     attempts: job.cachedText.readyAttempts ?? 0,
     nextReplyAt: job.cachedText.readyNextAt ?? null,
+    // X's self-serve API refuses a second reply to someone else's mention with a 403. A reply under
+    // our own first reply (same thread) is always allowed, so fall back to that.
+    fallbackReplyTo: job.ackReplyPostId,
+    maxAttempts: 6,
   })
   job.cachedText.readyAttempts = sent.attempts
+  if (sent.error) job.cachedText.readyError = sent.error
   if (sent.id) {
     job.readyReplyPostId = sent.id
     job.repliedAt = now.toISOString()
     job.status = "replied"
     job.cachedText.readyNextAt = null
+    job.cachedText.readyError = undefined
   } else if (sent.gaveUp) {
     job.cachedText.suppressReady = true
     job.cachedText.readyNextAt = null
+    job.error = `Ready reply not posted: ${sent.error ?? "gave up"}`.slice(0, 300)
   } else {
     job.cachedText.readyNextAt = sent.nextReplyAt
   }
@@ -614,8 +626,9 @@ async function readMixStories(job: FlashJob, client: XClient): Promise<void> {
   const invalid: string[] = []
   for (const story of stories) {
     const post = await client.getPost(story.postId)
+    const posts = billedPosts(client, post ? 1 : 0)
     await bumpUsage(pacificDay(new Date(job.receivedAt)), (usage) => {
-      usage.reads += 1
+      usage.reads += posts
     })
     if (!post) {
       story.unreadable = "deleted"
