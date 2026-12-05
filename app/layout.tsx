@@ -38,6 +38,7 @@ export const metadata: Metadata = {
   },
   authors: [{ name: "Ziying Qi" }],
   manifest: "/manifest.webmanifest",
+  alternates: { types: { "application/rss+xml": [{ url: "/feed.xml", title: "HypeCast Daily" }] } },
   icons: {
     icon: [
       { url: "/icon.svg", type: "image/svg+xml" },

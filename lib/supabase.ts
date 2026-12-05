@@ -213,3 +213,15 @@ export async function uploadEpisodeAudio(id: string, audio: Buffer, version?: st
   })
   if (uploaded.error) throw new Error(`Supabase audio upload failed: ${uploaded.error.message}`)
 }
+
+/** Size and mime type of a stored audio object, without downloading it. Null when it is not in the bucket. */
+export async function audioObjectInfo(objectName: string): Promise<{ size: number; mimeType: string } | null> {
+  const supabase = getSupabase()
+  if (!supabase) return null
+  const { data, error } = await supabase.storage.from(audioBucket()).list("", { search: objectName, limit: 5 })
+  if (error || !data) return null
+  const hit = data.find((item) => item.name === objectName)
+  const meta = hit?.metadata as { size?: number; mimetype?: string } | null | undefined
+  if (!hit || !meta?.size) return null
+  return { size: Number(meta.size), mimeType: String(meta.mimetype ?? "") }
+}
