@@ -437,9 +437,9 @@ function useSpringOffset(value: ReturnType<typeof useSpring>, factor: number) {
 }
 
 /**
- * Progress scrubber: a seeded waveform (decorative; bars never reflect the audio) over a rail
- * with a thumb. Played vs unplayed is one clip edge, so there is no "head" bar that can look
- * taller than the rest. Chapter starts are small gaps cut into the rail, not dots on the bars.
+ * Waveform seek control: a seeded decorative waveform. Played vs unplayed is one clip edge,
+ * so there is no "head" bar that can look taller than the rest. The waveform itself is the
+ * scrubber; there is no separate rail or thumb underneath.
  */
 const BAR_COUNT = 64
 const BAR_AREA = 40
@@ -474,7 +474,7 @@ function Scrubber({
     return title
   }
   const barRow = (color: (index: number) => string) => (
-    <div className="absolute inset-x-0 top-0 flex items-center gap-[2px]" style={{ height: BAR_AREA }}>
+    <div className="absolute inset-0 flex items-center gap-[2px]">
       {bars.map((height, index) => (
         <span key={index} className="flex-1 rounded-full" style={{ height: Math.round(height * BAR_AREA), background: color(index) }} />
       ))}
@@ -490,7 +490,7 @@ function Scrubber({
       aria-valuemax={Math.round(duration)}
       aria-valuenow={Math.round(time)}
       aria-valuetext={`${formatTime(time)} of ${formatTime(duration)}`}
-      className="relative h-[68px] cursor-pointer touch-none px-2 select-none"
+      className="relative h-12 cursor-pointer touch-none px-2 select-none"
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId)
         setDragging(true)
@@ -519,28 +519,6 @@ function Scrubber({
         <div className="absolute inset-0" style={{ clipPath: `inset(0 ${((1 - pct) * 100).toFixed(2)}% 0 0)` }}>
           {barRow(() => "#2557db")}
         </div>
-
-        {/* rail */}
-        <div className="absolute inset-x-0 h-[4px] rounded-full bg-ink/15" style={{ top: BAR_AREA + 14 }}>
-          <div className="h-full rounded-full bg-cobalt" style={{ width: `${pct * 100}%` }} />
-          {chapters.map((chapter) =>
-            chapter.start != null && chapter.start > 0 && duration && chapter.start < duration ? (
-              <span
-                key={chapter.id}
-                aria-hidden="true"
-                className="absolute top-0 h-full w-[2px] -translate-x-1/2 bg-paper"
-                style={{ left: `${(chapter.start / duration) * 100}%` }}
-              />
-            ) : null,
-          )}
-        </div>
-
-        {/* thumb */}
-        <span
-          aria-hidden="true"
-          className={`absolute size-[18px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-cobalt bg-paper shadow-[0_2px_6px_rgba(34,34,31,0.28)] transition-transform duration-150 ${dragging ? "scale-125" : ""}`}
-          style={{ left: `${pct * 100}%`, top: BAR_AREA + 16 }}
-        />
 
         <AnimatePresence>
           {hover != null && duration ? (
