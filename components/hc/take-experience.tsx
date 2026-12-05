@@ -1,6 +1,5 @@
 "use client"
 
-import { BrandMark } from "@/components/hc/brand-mark"
 import React from "react"
 import Link from "next/link"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
@@ -106,7 +105,7 @@ export function TakeWaiting({ data, waited }: { data: PublicTake; waited: number
   return (
     <main data-immersive className="relative flex min-h-[100svh] flex-col items-center justify-center overflow-hidden px-5 py-10">
       <Link href="/" className="absolute top-6 left-1/2 -translate-x-1/2 font-serif text-[22px] font-semibold tracking-[-0.06em] text-ink/80 transition-colors hover:text-ink">
-        <span className="inline-flex items-center gap-2"><BrandMark size={22} />HypeCast</span>
+        HypeCast <span className="hc-spin hc-asterisk text-orange" aria-hidden="true">{"\u2733\uFE0E"}</span>
       </Link>
 
       <motion.div

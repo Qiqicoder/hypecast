@@ -235,6 +235,10 @@
   display: inline-block;
   animation: hc-spin 24s linear infinite;
 }
+/* Eight-spoked asterisk as text, never a color emoji (iOS otherwise paints ✳ green). */
+.hc-asterisk {
+  font-variant-emoji: text;
+}
 
 /* ---------- Scrubber ---------- */
 .hc-scrub-thumb {
@@ -313,11 +317,6 @@ body:has([data-immersive]) .hc-chrome {
   .hc-cover-img { animation: none; }
 }
 
-.hc-cover-asterisk {
-  width: 1.7em;
-  height: 1.7em;
-  margin: -0.35em -0.2em 0 0;
-}
 
 /* Phones: flat cover. The tilt card and its offset back card are desktop-only flourishes;
    without this the rotated card and entrance offset can clip against the header. */
