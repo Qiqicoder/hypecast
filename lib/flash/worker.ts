@@ -770,7 +770,7 @@ function musicMarks(parts: TimelinePart[]): MusicMark[] {
  * mock), stings go at chunk boundaries that are story boundaries. A single whole-episode buffer is
  * split at story boundaries by word share. Intro and outro are always placed (daily settings).
  */
-async function showTimeline(
+export async function showTimeline(
   job: FlashJob,
   spoken: Buffer,
   chunks: Array<{ audio: Buffer; lineStart: number; lineEnd: number }> | null,

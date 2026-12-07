@@ -35,6 +35,8 @@ export interface PublicTake {
   cover_motif?: string
   /** Stored PNG cover served by /api/covers/:id, or null until a renderer stores one. */
   cover_image_url?: string | null
+  /** Cache-busting version for audio/cover URLs after an in-place regeneration. */
+  media_version?: string | null
   /** take (default) or mix. */
   kind?: "take" | "mix"
   /** Lens label only (designers … custom). Never the user's wording. */
