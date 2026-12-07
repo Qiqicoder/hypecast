@@ -14,6 +14,7 @@
 import rawFormat from "@/config/podcast-format.json"
 import { xApiBase } from "@/lib/x/api"
 import { fetchArticle } from "@/lib/fetch-article"
+import { articleSourceText, type RawArticle } from "@/lib/x/article"
 import { geminiScriptModelList } from "@/lib/config"
 import { intEnv } from "@/lib/flash/limits"
 
@@ -28,6 +29,8 @@ export interface ResearchSource {
   text: string
   likes?: number
   postId?: string
+  /** The post is an X Article: its text is the article title and body, the primary source for the story. */
+  xArticle?: boolean
 }
 
 export interface StoryResearch {
@@ -110,6 +113,7 @@ interface RawTweet {
   conversation_id?: string
   created_at?: string
   note_tweet?: { text?: string; entities?: RawEntities }
+  article?: RawArticle
   entities?: RawEntities
   attachments?: { media_keys?: string[] }
   referenced_tweets?: Array<{ type: string; id: string }>
@@ -144,9 +148,11 @@ export interface ResearchPost {
   urls: Array<{ expanded: string; mediaKey?: string }>
   media: Array<{ type: string; imageUrl: string | null; alt?: string }>
   quoted: ResearchPost | null
+  /** True when the post is an X Article (text = article title + body). */
+  xArticle?: boolean
 }
 
-const TWEET_FIELDS = "conversation_id,author_id,referenced_tweets,created_at,note_tweet,entities,attachments,public_metrics"
+const TWEET_FIELDS = "conversation_id,author_id,referenced_tweets,created_at,note_tweet,entities,attachments,public_metrics,article"
 const EXPANSIONS = "author_id,attachments.media_keys,referenced_tweets.id,referenced_tweets.id.author_id"
 const MEDIA_FIELDS = "url,type,alt_text,preview_image_url"
 
@@ -166,6 +172,8 @@ export interface ResearchDeps {
 }
 
 function fullText(tweet: RawTweet): string {
+  const article = articleSourceText(tweet.article)
+  if (article) return article
   return (tweet.note_tweet?.text?.trim() || tweet.text || "").trim()
 }
 
@@ -205,6 +213,7 @@ function mapResearchPost(tweet: RawTweet, payload: TweetPayload): ResearchPost {
     urls,
     media,
     quoted,
+    xArticle: Boolean(articleSourceText(tweet.article)),
   }
 }
 
@@ -495,7 +504,7 @@ export async function researchStories(stories: StoryInput[], deps: ResearchDeps 
         const rootText = root?.text || story.text
         const rootAuthor = root?.author && root.author !== "unknown" ? root.author : story.author
         sr.author = rootAuthor
-        sr.sources.push({ sid: `S${n}`, kind: "post", url: story.url || postUrlFor(rootAuthor, story.postId), author: rootAuthor, text: cleanText(rootText), postId: story.postId, likes: root?.likes })
+        sr.sources.push({ sid: `S${n}`, kind: "post", url: story.url || postUrlFor(rootAuthor, story.postId), author: rootAuthor, text: cleanText(rootText), postId: story.postId, likes: root?.likes, ...(root?.xArticle ? { xArticle: true } : {}) })
         if (root) sr.xPostsRead += 1 + (root.quoted ? 1 : 0)
         if (root?.quoted) {
           const q = root.quoted
@@ -584,6 +593,9 @@ export async function researchStories(stories: StoryInput[], deps: ResearchDeps 
   return result
 }
 
+/** X Article bodies are long; give the primary source more room than a normal post (1,200). */
+export const X_ARTICLE_PROMPT_CHARS = 8_000
+
 /** Research block for the script prompt, with source ids. */
 export function researchPromptBlock(research: JobResearch | null | undefined): string {
   if (!research?.stories.length) return ""
@@ -591,9 +603,11 @@ export function researchPromptBlock(research: JobResearch | null | undefined): s
     const lines = story.sources.map((s) => {
       const who = s.author ? `@${s.author}` : ""
       const likes = s.likes != null && s.kind !== "post" ? ` (${s.likes} likes)` : ""
-      const label =
-        s.kind === "post" ? "ORIGINAL POST" : s.kind === "quoted" ? "QUOTED POST" : s.kind === "image" ? "IMAGE" : s.kind === "article" ? "LINKED ARTICLE" : s.kind === "reply" ? "REPLY" : "RELATED POST"
-      const text = s.text.length > (s.kind === "article" ? 3_000 : 1_200) ? `${s.text.slice(0, s.kind === "article" ? 3_000 : 1_200)}…` : s.text
+      const label = s.xArticle
+        ? "ORIGINAL POST: X ARTICLE (long-form; this article is the primary source, replies are secondary)"
+        : s.kind === "post" ? "ORIGINAL POST" : s.kind === "quoted" ? "QUOTED POST" : s.kind === "image" ? "IMAGE" : s.kind === "article" ? "LINKED ARTICLE" : s.kind === "reply" ? "REPLY" : "RELATED POST"
+      const limit = s.kind === "article" || s.xArticle ? X_ARTICLE_PROMPT_CHARS : 1_200
+      const text = s.text.length > limit ? `${s.text.slice(0, limit)}…` : s.text
       return `[${s.sid}] ${label} ${who}${likes}: ${text}`
     })
     return `Story ${story.storyIndex} research:\n${lines.join("\n")}`

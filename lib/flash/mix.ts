@@ -11,7 +11,7 @@ import { lensReplyLabel, lensSpokenGroup, NOT_FINANCIAL_ADVICE, type Lens } from
 import { lensPhrase } from "@/lib/flash/show"
 import { angleGistInstruction } from "@/lib/flash/angle-gist"
 import { ensureShowSignoff, SHOW_SIGNOFF_BYE, SHOW_SIGNOFF_INVITE, showStructureInstruction } from "@/lib/flash/show"
-import { allResearchSources, researchPromptBlock, type JobResearch } from "@/lib/flash/research"
+import { allResearchSources, researchPromptBlock, X_ARTICLE_PROMPT_CHARS, type JobResearch } from "@/lib/flash/research"
 
 export interface MixStory {
   postId: string
@@ -493,7 +493,7 @@ export async function generateMixScript(input: {
     chapter: `story-${index + 1}`,
     url: story.url,
     author: story.author,
-    text: story.text.slice(0, 2_000),
+    text: story.text.slice(0, storyIsXArticle(story.postId, input.research) ? X_ARTICLE_PROMPT_CHARS : 2_000),
     segment_lens: input.lens ? undefined : story.lens ?? undefined,
   }))
   let lastError = "Mix script failed."
@@ -678,4 +678,9 @@ export function extractInlineSourceIds(text: string): string[] {
 /** The spoken line without inline source ids ("…in 2027 [S1]." → "…in 2027."). */
 export function stripInlineSourceIds(text: string): string {
   return text.replace(INLINE_SOURCE_RE, "").replace(/\s+([.,;:!?])/g, "$1").replace(/\s{2,}/g, " ").trim()
+}
+
+/** True when research found that this story's post is an X Article (long-form). */
+export function storyIsXArticle(postId: string, research: JobResearch | null | undefined): boolean {
+  return Boolean(research?.stories.some((story) => story.sources.some((s) => s.kind === "post" && s.xArticle && (s.postId ?? story.postId) === postId)))
 }

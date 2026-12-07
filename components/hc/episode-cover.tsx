@@ -34,8 +34,11 @@ export function EpisodeCover({
   if (!coverImageId || failed) {
     return <CoverArt title={title} theme={theme} art={art} label={label} sticker={sticker} variant={variant} className={className} />
   }
-  const base = `/api/covers/${encodeURIComponent(coverImageId)}`
-  const src = variant === "thumb" ? `${base}?format=thumb` : base
+  // A regenerated take passes "<id>?v=<version>" so browsers refetch the new cover.
+  const [coverId, coverVersion] = coverImageId.split("?v=")
+  const base = `/api/covers/${encodeURIComponent(coverId!)}`
+  const versionQuery = coverVersion ? `&v=${encodeURIComponent(coverVersion)}` : ""
+  const src = variant === "thumb" ? `${base}?format=thumb${versionQuery}` : versionQuery ? `${base}?${versionQuery.slice(1)}` : base
   const size = variant === "thumb" ? 400 : 1600
   return (
     <div className={`hc-cover hc-cover-image ${className}`}>

@@ -91,6 +91,8 @@ export interface FlashCache {
   stageTimings?: Record<string, string>
   /** Mix only: stack post ids to clear once the mix succeeds. */
   stackConsume?: string[]
+  /** Set when a finished take was regenerated in place: audio and cover URLs carry ?v= so caches fetch the new files. */
+  mediaVersion?: string
 }
 
 export interface FlashJob {

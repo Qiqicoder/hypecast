@@ -1,9 +1,10 @@
 import { xApiBase } from "@/lib/x/api"
+import { articleSourceText, type RawArticle } from "@/lib/x/article"
 import { postUrl, resolveFixture } from "@/lib/x/fixture"
 import { postUserReply } from "@/lib/x/oauth"
 import type { MentionsPage, XClient, XPost, XReferencedTweet, XReply, XUser } from "@/lib/x/types"
 
-const TWEET_FIELDS = "conversation_id,author_id,referenced_tweets,created_at"
+const TWEET_FIELDS = "conversation_id,author_id,referenced_tweets,created_at,article"
 const USER_FIELDS = "created_at,profile_image_url,protected"
 const EXPANSIONS = "author_id"
 
@@ -67,6 +68,7 @@ interface RawTweet {
   conversation_id?: string
   created_at?: string
   referenced_tweets?: XReferencedTweet[]
+  article?: RawArticle
 }
 
 interface RawUser {
@@ -197,7 +199,8 @@ function mapUser(user: RawUser): XUser {
 function mapTweet(tweet: RawTweet, author?: XUser): XPost {
   return {
     id: tweet.id,
-    text: tweet.text,
+    // X Article posts carry only a link in `text`; the article title and body are the real content.
+    text: articleSourceText(tweet.article) ?? tweet.text,
     authorId: tweet.author_id,
     conversationId: tweet.conversation_id ?? tweet.id,
     createdAt: tweet.created_at ?? new Date().toISOString(),
