@@ -44,6 +44,8 @@ export interface FlashCache {
   reason?: FailReason
   ackAttempts?: number
   readyAttempts?: number
+  /** Ready-reply frame index used for this mention (rotation). */
+  replyFrame?: number
   ackNextAt?: string | null
   readyNextAt?: string | null
   /** Why the ready reply was not posted (status and X message, no secrets). Set when it fails or gives up. */

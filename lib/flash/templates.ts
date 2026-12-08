@@ -1,6 +1,6 @@
 import { appUrl } from "@/lib/x/ack"
 
-export type FailReason = "failed" | "protected" | "deleted" | "non_english" | "timeout"
+export type FailReason = "failed" | "protected" | "deleted" | "non_english" | "timeout" | "unreadable" | "off_topic"
 
 const REASONS: Record<FailReason, string> = {
   failed: "We couldn't make a take on this one.",
@@ -8,6 +8,8 @@ const REASONS: Record<FailReason, string> = {
   deleted: "We can't find that post. It may have been deleted.",
   non_english: "We can only read English threads for now, so we skipped this one.",
   timeout: "This one took too long, so we stopped.",
+  unreadable: "We couldn't read the full post on this one.",
+  off_topic: "Our take on this one didn't stay on topic, so we didn't post it.",
 }
 
 export const SIGNATURE = "Automated · built by @ziying_qi"

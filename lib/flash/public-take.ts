@@ -59,7 +59,7 @@ const STEPS: Record<string, { step: number; eta: string }> = {
   almost_ready: { step: 5, eta: "" },
 }
 
-const SKIPPED: FailReason[] = ["protected", "deleted", "non_english"]
+const SKIPPED: FailReason[] = ["protected", "deleted", "non_english", "unreadable", "off_topic"]
 
 export function toPublicTake(job: FlashJob | null): PublicTake {
   if (!job) return { found: false }

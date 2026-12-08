@@ -61,6 +61,11 @@ export async function deliverReply(options: {
   maxAttempts?: number
   /** Ledger label for this mention's single reply ("ready", "failure", ...). */
   kind?: string
+  /**
+   * Builds the reply text after this mention's single reply is claimed (and before posting), e.g. to
+   * pick the next rotating ready frame durably. Falls back to `text` if it throws.
+   */
+  prepare?: () => Promise<string>
 }): Promise<ReplyAttempt> {
   const { client, mentionId, text, handle, now, receivedAt } = options
   const maxAttempts = Math.max(1, options.maxAttempts ?? 3)
@@ -76,7 +81,7 @@ export async function deliverReply(options: {
   if (usage.replies >= replyCap()) {
     return { id: null, attempts, nextReplyAt: null, gaveUp: false }
   }
-  const outbound = textForXReply(text, handle)
+  let outbound = textForXReply(text, handle)
   if (!repliesEnabled()) {
     console.info(`Dry-run reply to ${mentionId}: ${outbound}`)
     return { id: "dry-run", attempts, nextReplyAt: null, gaveUp: false }
@@ -85,6 +90,13 @@ export async function deliverReply(options: {
   if (!(await claimReply(mentionId, options.kind ?? "reply"))) {
     console.info(`Mention ${mentionId} already has its reply. Not posting again.`)
     return { id: null, attempts, nextReplyAt: null, gaveUp: true, alreadyReplied: true, error: "Mention already has its one reply." }
+  }
+  if (options.prepare) {
+    try {
+      outbound = textForXReply(await options.prepare(), handle)
+    } catch (error) {
+      console.error("Reply prepare failed, using the default text", error)
+    }
   }
   let lastError: unknown
   try {

@@ -8,6 +8,16 @@ import { shouldMock } from "@/lib/config"
 import { podcastFormat } from "@/lib/format"
 import { audioCap, contentLanguage, pacificDay } from "@/lib/flash/limits"
 import { deliverReply, secondReplyAllowed } from "@/lib/flash/replies"
+import { frameForMention, frameLead } from "@/lib/flash/reply-frames"
+import {
+  MIN_SOURCE_CHARS,
+  MIN_SOURCE_WORDS,
+  OFF_TOPIC,
+  ON_TOPIC_MIN_SCORE,
+  SOURCE_UNREADABLE,
+  storyTopicScores,
+  unreadableStories,
+} from "@/lib/flash/source-guard"
 import {
   buildMixScript,
   generateMixScript,
@@ -74,6 +84,14 @@ export async function runFlashWorker(options: { client?: XClient; now?: Date; jo
     }
     await writeScript(job)
     markStage(job, "scripted")
+    // On-topic check (no model call): the script's key terms must come from the post's own sources.
+    const verdict = topicVerdict(job)
+    // Mock scripts are fixed placeholder text with no link to the source; the check is for real scripts.
+    if (!verdict.ok && !shouldMock()) {
+      job.error = `${OFF_TOPIC}: score ${verdict.score} < ${ON_TOPIC_MIN_SCORE}`
+      await finishSkipped(job, client, now, "off_topic")
+      return job
+    }
     const voiced = await voice(job, now)
     if (!voiced) {
       // Line voicing is not finished; the next flash-worker tick continues it.
@@ -86,6 +104,10 @@ export async function runFlashWorker(options: { client?: XClient; now?: Date; jo
     await saveFlash(job)
     return job
   } catch (error) {
+    if (error instanceof SourceGuardError) {
+      await finishSkipped(job, client, now, "unreadable")
+      return job
+    }
     job.error = error instanceof Error ? error.message : "Flash failed."
     if (job.attempts < MAX_ATTEMPTS && !timedOut(job, now)) {
       job.status = "queued"
@@ -232,6 +254,13 @@ async function writeScript(job: FlashJob): Promise<void> {
   if (job.cachedText.script) return
   job.status = "writing"
   await research(job)
+  // Never fake understanding: no script call when the post itself has no readable body
+  // (article card, link or media only). docs/guardrails.md.
+  const unreadable = unreadableStories(showStories(job), job.cachedText.research)
+  if (unreadable) {
+    job.error = `${SOURCE_UNREADABLE}: no readable body text in the post itself (story ${unreadable.join(", ")}; min ${MIN_SOURCE_CHARS} chars / ${MIN_SOURCE_WORDS} words)`
+    throw new SourceGuardError("unreadable")
+  }
   const isMix = job.cachedText.kind === "mix"
   const stories = showStories(job)
   if (isMix) job.cachedText.mixStories = stories
@@ -433,8 +462,13 @@ async function sendReady(job: FlashJob, client: XClient, now: Date): Promise<voi
     return
   }
   const url = takeUrl(job.id)
-  const text = job.cachedText.transcriptOnly ? transcriptOnlyReply(job, url) : readyReply(job, url)
-  await rememberSecond(job, client, now, text, "ready")
+  // Rotating frame; `prepare` runs only after the reply is claimed, so the rotation advances once.
+  const build = (frame: number) => (job.cachedText.transcriptOnly ? transcriptOnlyReply(job, url, frame) : readyReply(job, url, frame))
+  await rememberSecond(job, client, now, build(job.cachedText.replyFrame ?? 0), "ready", async () => {
+    const frame = await frameForMention(job.mentionId)
+    job.cachedText.replyFrame = frame
+    return build(frame)
+  })
 }
 
 /** A reply already went out for this mention (ready or ack from before 2026-12-07), or replies are suppressed. */
@@ -453,7 +487,7 @@ async function sendNotice(job: FlashJob, client: XClient, now: Date, reason: Fai
   await rememberSecond(job, client, now, text, "failure")
 }
 
-async function rememberSecond(job: FlashJob, client: XClient, now: Date, text: string, kind: "ready" | "failure"): Promise<void> {
+async function rememberSecond(job: FlashJob, client: XClient, now: Date, text: string, kind: "ready" | "failure", prepare?: () => Promise<string>): Promise<void> {
   // Jobs from before the one-reply rule may have an ack reply. Never answer those again, also through the
   // old fallback that posted under our own ack.
   if (job.ackReplyPostId) {
@@ -472,6 +506,7 @@ async function rememberSecond(job: FlashJob, client: XClient, now: Date, text: s
     nextReplyAt: job.cachedText.readyNextAt ?? null,
     maxAttempts: 6,
     kind,
+    prepare,
   })
   job.cachedText.readyAttempts = sent.attempts
   if (sent.error && !sent.alreadyReplied) job.cachedText.readyError = sent.error
@@ -527,14 +562,14 @@ async function stopped(job: FlashJob): Promise<boolean> {
  *   https://hypecast-zeta.vercel.app/e/<id>
  *   Automated · built by @ziying_qi
  */
-export function readyReply(job: FlashJob, url = takeUrl(job.id)): string {
+export function readyReply(job: FlashJob, url = takeUrl(job.id), frame = job.cachedText.replyFrame ?? 0): string {
   const takeaway = takeawayFor(job, 200) ?? fallbackTakeaway(job)
-  return fitReply(`@${job.handle} ${takeaway}`, url)
+  return fitReply(frameLead(job.handle, frame, takeaway), url)
 }
 
-function transcriptOnlyReply(job: FlashJob, url: string): string {
-  const takeaway = takeawayFor(job, 170) ?? fallbackTakeaway(job)
-  return fitReply(`@${job.handle} ${takeaway} (Text version; the audio didn't land.)`, url)
+function transcriptOnlyReply(job: FlashJob, url: string, frame = job.cachedText.replyFrame ?? 0): string {
+  const takeaway = takeawayFor(job, 150) ?? fallbackTakeaway(job)
+  return fitReply(frameLead(job.handle, frame, takeaway, " (Text version; the audio didn't land.)"), url)
 }
 
 function fallbackTakeaway(job: FlashJob): string {
@@ -817,4 +852,20 @@ async function showTimelineFromClips(job: FlashJob, clips: Buffer[]): Promise<{ 
   if (!parts) return null
   storeTimeline(job, parts)
   return { audio: buildMixedWav(parts), music: musicMarks(parts) }
+}
+
+class SourceGuardError extends Error {
+  constructor(readonly reason: "unreadable") {
+    super(reason)
+    this.name = "SourceGuardError"
+  }
+}
+
+/** On-topic check after the script: key terms of the script vs the post's own sources (no model call). */
+function topicVerdict(job: FlashJob): { ok: boolean; score: number } {
+  const script = job.cachedText.script
+  if (!script) return { ok: true, score: 1 }
+  const scores = storyTopicScores(script, showStories(job), job.cachedText.research)
+  const score = scores.length ? Math.min(...scores) : 0
+  return { ok: score >= ON_TOPIC_MIN_SCORE, score }
 }
