@@ -57,8 +57,8 @@ test("a 403 on the mention falls back to a reply under our own first reply", asy
 })
 
 test("a permanent refusal with no fallback gives up at once and keeps the error", async () => {
-  const client = new ScriptedClient({ "100": "X reply failed (403). Reply to this conversation is not allowed" })
-  const sent = await deliverReply(base(client, { maxAttempts: 6 }))
+  const client = new ScriptedClient({ "101": "X reply failed (403). Reply to this conversation is not allowed" })
+  const sent = await deliverReply(base(client, { mentionId: "101", maxAttempts: 6 }))
   assert.equal(sent.id, null)
   assert.equal(sent.gaveUp, true)
   assert.match(sent.error ?? "", /403/)
@@ -66,12 +66,12 @@ test("a permanent refusal with no fallback gives up at once and keeps the error"
 })
 
 test("transient errors retry with growing backoff up to maxAttempts, then give up", async () => {
-  const client = new ScriptedClient({ "100": "X reply failed (503). unavailable" })
+  const client = new ScriptedClient({ "102": "X reply failed (503). unavailable" })
   let state = { attempts: 0, nextReplyAt: null as string | null }
   const waits: number[] = []
   let now = new Date("2026-12-05T18:00:00Z")
   for (let i = 0; i < 6; i += 1) {
-    const sent = await deliverReply(base(client, { ...state, now, receivedAt: now.toISOString(), maxAttempts: 6 }))
+    const sent = await deliverReply(base(client, { ...state, mentionId: "102", now, receivedAt: now.toISOString(), maxAttempts: 6 }))
     state = { attempts: sent.attempts, nextReplyAt: sent.nextReplyAt }
     if (sent.gaveUp) {
       assert.equal(i, 5)

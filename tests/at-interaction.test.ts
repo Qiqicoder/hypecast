@@ -221,7 +221,8 @@ test("ingest: save, already saved, full, drop, empty mix, mix consumes stack on 
 
   // mix: R0 + R1, kind=mix, stack consumed after success
   await ingestFlash(mention("7040", "@HypeCastAI mix", "907"), alice, client, NOW)
-  assert.match(client.repliesFor("7040")[0]!.text, /Mixing|compiling/)
+  // 2026-12-07: no "mixing started" acknowledgement; the ready reply is the only reply.
+  assert.equal(client.repliesFor("7040").length, 0)
   const mixJob = (await listFlashes()).find((job) => job.mentionId === "7040")!
   assert.equal(mixJob.cachedText.kind, "mix")
   // parent 907 not stacked and room (4) → included = 5
@@ -229,8 +230,9 @@ test("ingest: save, already saved, full, drop, empty mix, mix consumes stack on 
   for (let i = 0; i < 3; i += 1) await runFlashWorker({ client, now: NOW })
   const done = (await listFlashes()).find((job) => job.mentionId === "7040")!
   assert.ok(done.status === "ready" || done.status === "replied", done.status)
-  assert.equal(client.repliesFor("7040").length, 2)
-  assert.match(client.repliesFor("7040")[1]!.text, /stories/)
+  assert.equal(client.repliesFor("7040").length, 1)
+  assert.match(client.repliesFor("7040")[0]!.text, /\/e\//)
+  assert.equal((client.repliesFor("7040")[0]!.text.match(/https?:\/\//g) ?? []).length, 1)
   const remaining = await store.list(alice.id, NOW)
   assert.equal(remaining.length, 0)
   const pub = toPublicTake(done)

@@ -102,15 +102,15 @@ test("flash templates, one reply per path, and a crash does not double-post", as
   await pollMentions({ client, now: at() })
   await drain(client, at())
   const firstReplies = client.repliesFor("5001")
-  assert.equal(firstReplies.length, 2)
-  // 08: with the classifier off, the deterministic fallback gives lens none, so "take 0" is a general take.
-  assert.match(firstReplies[0]!.text, /^(On it\.|Got it\.)/)
-  assert.equal(firstReplies[0]!.text.includes("?r=1"), false)
-  // 07 §2.9 R1-a/b/c for a general take.
-  assert.match(firstReplies[1]!.text, /^(Ready\.|Done\.|Your take is ready\.) .*\d+ min/)
-  assert.match(firstReplies[1]!.text, /\?r=1/)
-  assert.equal(firstReplies[0]!.text.startsWith("@"), false)
-  assert.match(firstReplies[1]!.text, /Automated · built by @ziying_qi/)
+  // 2026-12-07: no acknowledgement reply; the ready reply is the only reply.
+  assert.equal(firstReplies.length, 1)
+  const [readyText] = [firstReplies[0]!.text]
+  assert.doesNotMatch(readyText, /On it|Got it|cooking/)
+  assert.equal(readyText.includes("?r=1"), false)
+  assert.equal((readyText.match(/https?:\/\//g) ?? []).length, 1, "exactly the episode link")
+  assert.match(readyText, /\/e\//)
+  assert.match(readyText, /Automated · built by @ziying_qi/)
+  assert.doesNotMatch(readyText, /Sisyphus|Fern|two hosts|two cats|both sides|debate|60-second/i)
   const ready = (await listFlashes()).find((job) => job.mentionId === "5001")
   assert.equal(ready?.template, "t1")
   assert.ok(ready?.cachedText.audioUrl)
@@ -131,7 +131,9 @@ test("flash templates, one reply per path, and a crash does not double-post", as
   client.queue(posts[2]!)
   await pollMentions({ client, now: at() })
   await drain(client, at())
-  assert.ok(client.repliesFor("5201").some((reply) => /That was your 3rd of 3 today\./.test(reply.text)))
+  // 2026-12-07: the ready reply is just the takeaway and the episode link; no "3rd of 3" note.
+  assert.equal(client.repliesFor("5201").length, 1)
+  assert.doesNotMatch(client.repliesFor("5201")[0]!.text, /3rd of 3/)
 
   clock.time += 1000
   client.queue(posts[3]!)
@@ -180,7 +182,7 @@ test("flash templates, one reply per path, and a crash does not double-post", as
   client.queue(reply("5801", pat, "8301", "@HypeCastAI read this"))
   await pollMentions({ client, now: at() })
   await drain(client, at())
-  assert.equal(client.repliesFor("5801").length, 2)
+  assert.equal(client.repliesFor("5801").length, 1)
   assert.ok(client.repliesFor("5801").some((reply) => /protected account/.test(reply.text)))
   assert.ok(client.repliesFor("5801").some((reply) => /doesn't count toward your 3 today/.test(reply.text)))
 
@@ -189,7 +191,7 @@ test("flash templates, one reply per path, and a crash does not double-post", as
   client.queue(reply("5802", dee, "8302", "@HypeCastAI missing root"))
   await pollMentions({ client, now: at() })
   await drain(client, at())
-  assert.equal(client.repliesFor("5802").length, 2)
+  assert.equal(client.repliesFor("5802").length, 1)
   assert.ok(client.repliesFor("5802").some((reply) => /may have been deleted/.test(reply.text)))
 
   const lin = user("52", "lin")
@@ -198,7 +200,7 @@ test("flash templates, one reply per path, and a crash does not double-post", as
   client.queue(reply("5803", lin, "8303", "@HypeCastAI 日本語"))
   await pollMentions({ client, now: at() })
   await drain(client, at())
-  assert.equal(client.repliesFor("5803").length, 2)
+  assert.equal(client.repliesFor("5803").length, 1)
   assert.ok(client.repliesFor("5803").some((reply) => /only read English/.test(reply.text)))
 
   const boom = user("53", "boom")
@@ -208,10 +210,10 @@ test("flash templates, one reply per path, and a crash does not double-post", as
   await pollMentions({ client, now: at() })
   client.failReads = true
   await runFlashWorker({ client, now: at() })
-  assert.equal(client.repliesFor("5804").length, 1)
+  assert.equal(client.repliesFor("5804").length, 0)
   await runFlashWorker({ client, now: at() })
   client.failReads = false
-  assert.equal(client.repliesFor("5804").length, 2)
+  assert.equal(client.repliesFor("5804").length, 1)
   assert.ok(client.repliesFor("5804").some((reply) => /couldn't make a take on this one/.test(reply.text)))
   const day = pacificDay(at())
   const counted = (await listFlashes()).filter(
@@ -229,7 +231,8 @@ test("flash templates, one reply per path, and a crash does not double-post", as
   delete process.env.FLASH_AUDIO_DAILY_CAP
   const quiet = (await listFlashes()).find((job) => job.mentionId === "5805")
   assert.equal(quiet?.cachedText.transcriptOnly, true)
-  assert.ok(client.repliesFor("5805").some((reply) => /text first, audio didn't land/.test(reply.text) && reply.text.includes("?r=1")))
+  assert.equal(client.repliesFor("5805").length, 1)
+  assert.ok(client.repliesFor("5805").some((reply) => /Text version; the audio didn't land/.test(reply.text) && !reply.text.includes("?r=1")))
 
   const ned = user("55", "ned")
   clock.time += 1000
@@ -244,10 +247,10 @@ test("flash templates, one reply per path, and a crash does not double-post", as
   const held = (await listFlashes()).find((job) => job.mentionId === "5806")
   assert.equal(held?.status, "ready")
   assert.equal(held?.readyReplyPostId, null)
-  assert.ok(held?.ackReplyPostId)
+  assert.equal(held?.ackReplyPostId, null)
   delete process.env.X_REPLY_DAILY_CAP
   await drain(client, at())
-  assert.equal(client.repliesFor("5806").length, 2)
+  assert.equal(client.repliesFor("5806").length, 1)
 
   const crashUser = user("58", "crash")
   clock.time += 1000
@@ -261,10 +264,10 @@ test("flash templates, one reply per path, and a crash does not double-post", as
   await saveFlash(crashed)
   const repliesBeforeCrash = client.replies.length
   await runFlashWorker({ client, now: at() })
-  assert.equal(client.repliesFor("5810").length, 2)
+  assert.equal(client.repliesFor("5810").length, 1)
   assert.equal(client.replies.length, repliesBeforeCrash + 1)
   await runFlashWorker({ client, now: at() })
-  assert.equal(client.repliesFor("5810").length, 2)
+  assert.equal(client.repliesFor("5810").length, 1)
 
   process.env.FLASH_MAX_USERS_PER_DAY = "1"
   const extra = user("56", "extra")
@@ -295,7 +298,6 @@ test("flash templates, one reply per path, and a crash does not double-post", as
   delete process.env.X_REPLIES_ENABLED
   assert.equal(client.replies.length, dryBefore)
   const dryJob = (await listFlashes()).find((job) => job.mentionId === "5822")
-  assert.equal(dryJob?.ackReplyPostId, "dry-run")
   assert.equal(dryJob?.readyReplyPostId, "dry-run")
 
   const queued = renderToStaticMarkup(

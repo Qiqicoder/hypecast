@@ -66,17 +66,17 @@ export const REPLY_TEMPLATES: Record<ReplyTemplateId, string[]> = {
     "@{handle} A markets take is in the works. This is not financial advice. Live: {url}",
   ],
   saved: [
-    "@{handle} Saved to your stack ({n}/5). Just tell me when you want them mixed.\nYour page: {url}",
-    "@{handle} Saved ({n}/5). It doesn't use a take. Just tell me when you want them mixed into one episode.\nYour page: {url}",
-    "@{handle} Added to your stack ({n}/5). Just tell me when you want them mixed.\nYour page: {url}",
+    "@{handle} Saved to your stack ({n}/5). Just tell me when you want them mixed.",
+    "@{handle} Saved ({n}/5). It doesn't use a take. Just tell me when you want them mixed into one episode.",
+    "@{handle} Added to your stack ({n}/5). Just tell me when you want them mixed.",
   ],
   already_saved: [
-    "@{handle} Already in your stack ({n}/5). Just tell me when you want them mixed.\nYour page: {url}",
+    "@{handle} Already in your stack ({n}/5). Just tell me when you want them mixed.",
   ],
   stack_full: [
-    "@{handle} Your stack is full (5/5). Mix it first, or wait for an older save to expire (7 days).\nYour page: {url}",
-    "@{handle} Stack full (5 of 5). Tell me when you want them mixed, then you can save again.\nYour page: {url}",
-    "@{handle} Can't save this one, your stack is full (5/5). Tell me to mix them, or let one expire, then try again.\nYour page: {url}",
+    "@{handle} Your stack is full (5/5). Mix it first, or wait for an older save to expire (7 days).",
+    "@{handle} Stack full (5 of 5). Tell me when you want them mixed, then you can save again.",
+    "@{handle} Can't save this one, your stack is full (5/5). Tell me to mix them, or let one expire, then try again.",
   ],
   mix_started: [
     "@{handle} Mixing your {n} saved stories into one episode: {url}",
@@ -86,10 +86,11 @@ export const REPLY_TEMPLATES: Record<ReplyTemplateId, string[]> = {
   mix_started_angle: [
     "@{handle} Mixing your {n} saved stories into one episode, for {lens}: {url}",
   ],
+  // No link in how-to replies (one link per reply at most, and never the homepage). 2026-12-07.
   mix_empty: [
-    "@{handle} Nothing to mix yet. Tell me under a post to save it for later (up to 5, free). Then just tell me when you want them mixed.\nHow it works: {url}",
-    "@{handle} Your stack is empty. Save a few posts for later first, then tell me when you want them mixed.\nHow it works: {url}",
-    "@{handle} Mix needs a stack. Tell me under a thread to save it - it doesn't use a take. Then tell me when you want them mixed.\nHow it works: {url}",
+    "@{handle} Nothing to mix yet. Tell me under a post to save it for later (up to 5, free). Then just tell me when you want them mixed.",
+    "@{handle} Your stack is empty. Save a few posts for later first, then tell me when you want them mixed.",
+    "@{handle} Mix needs a stack. Tell me under a thread to save it - it doesn't use a take. Then tell me when you want them mixed.",
   ],
   ready: [
     "@{handle} Ready. {min} min, every source linked: {url}",
@@ -105,25 +106,25 @@ export const REPLY_TEMPLATES: Record<ReplyTemplateId, string[]> = {
     "@{handle} Ready. A take for {lens}, {min} min, every source linked: {url}",
   ],
   bare_howto: [
-    "@{handle} Almost. Reply under a post and just tell me in your own words — get a take now, save it for later, or mix what you've saved. Add a line if you want a particular angle.\nHow it works: {url}",
-    "@{handle} Almost — we need a thread. Reply @HypeCastAI under a post and tell me what you want in your own words. A take now, save for later, or mix your stack. You can aim it, like for founders.\nHow it works: {url}",
-    "@{handle} Reply under a post and just tell me in your own words. I'll make a take, hold it for later, or mix what you've saved. You can still say save or mix, but you don't have to.\nHow it works: {url}",
+    "@{handle} Almost. Reply under a post and just tell me in your own words — get a take now, save it for later, or mix what you've saved. Add a line if you want a particular angle.",
+    "@{handle} Almost — we need a thread. Reply @HypeCastAI under a post and tell me what you want in your own words. A take now, save for later, or mix your stack. You can aim it, like for founders.",
+    "@{handle} Reply under a post and just tell me in your own words. I'll make a take, hold it for later, or mix what you've saved. You can still say save or mix, but you don't have to.",
   ],
   drop_removed: [
-    "@{handle} Removed from your stack ({n}/5).\nYour page: {url}",
+    "@{handle} Removed from your stack ({n}/5).",
   ],
   drop_not_in_stack: [
-    "@{handle} That one wasn't in your stack.\nYour page: {url}",
+    "@{handle} That one wasn't in your stack.",
   ],
   limit: [
-    "@{handle} That's 3 takes today — that's the limit. Your allowance resets at midnight PT.\nYour page: {url}",
-    "@{handle} You're at today's limit of 3 takes. Come back after midnight PT and we can pick it up again.\nYour page: {url}",
+    "@{handle} That's 3 takes today — that's the limit. Your allowance resets at midnight PT.",
+    "@{handle} You're at today's limit of 3 takes. Come back after midnight PT and we can pick it up again.",
   ],
   duplicate: [
     "@{handle} We already made a take on this one for you. Here it is: {url}",
   ],
   stop: [
-    "@{handle} Got it, we won't reply to you again. Your page stays up: {url}",
+    "@{handle} Got it, we won't reply to you again.",
   ],
 }
 

@@ -11,18 +11,17 @@ import {
 import { classifyAngle, type Lens } from "@/lib/flash/angle"
 import { parseMentionCommand } from "@/lib/flash/commands"
 import { includeParentInMix, mixStoriesFromStack, type MixStory } from "@/lib/flash/mix"
-import { deliverReply } from "@/lib/flash/replies"
 import { atInteractionV2Enabled } from "@/lib/flash/flags"
 import { classifyMention, type IntentResult } from "@/lib/flash/intent"
+import { claimReply, confirmReply, releaseReply } from "@/lib/flash/reply-ledger"
+import { replyErrorStatus } from "@/lib/flash/replies"
 import { renderReply, r0ForAngle, type ReplyTemplateId } from "@/lib/flash/reply-templates"
 import { dropFromStack, excerptOf, saveToStack, stackStore } from "@/lib/flash/stack"
-import { addAlert, bumpUsage, insertFlash, listFlashes, saveFlash, usageFor } from "@/lib/flash/store"
+import { addAlert, bumpUsage, insertFlash, listFlashes, usageFor } from "@/lib/flash/store"
 import {
-  howItWorksUrl,
   pageUrl,
   takeUrl,
   templateD1,
-  templateR0,
   templateS1,
   templateT2,
   templateT3,
@@ -44,6 +43,11 @@ export async function ingestFlash(
 ): Promise<{ queued: boolean; replied: boolean }> {
   if (hypecastPaused()) return { queued: false, replied: false }
   if (!author) return { queued: false, replied: false }
+  // Only explicit requests (Ziying, 2026-12-07): never our own posts, never retweets.
+  const bot = process.env.X_BOT_USER_ID?.trim()
+  if (bot && (author.id === bot || post.authorId === bot)) return { queued: false, replied: false }
+  if (author.username.replace(/^@/, "").toLowerCase() === botHandle().toLowerCase()) return { queued: false, replied: false }
+  if (post.referencedTweets?.some((ref) => ref.type === "retweeted")) return { queued: false, replied: false }
   const handle = author.username.replace(/^@/, "")
   const day = pacificDay(now)
   // The mention itself is one post returned by the mentions timeline (billed as an owned read).
@@ -70,6 +74,11 @@ export async function ingestFlash(
 
   const flashes = await listFlashes()
   if (flashes.some((job) => job.mentionId === post.id)) return { queued: false, replied: false }
+
+  // A reply to one of our own posts carries an auto-filled @HypeCastAI: not a request.
+  if (await repliesToOurPost(post, client)) return { queued: false, replied: false }
+  // A quote of one of our own posts: no job and no how-to reply.
+  if (await quotesOurPost(post, client)) return { queued: false, replied: false }
 
   const v2 = atInteractionV2Enabled()
   const parsed = parseMentionCommand(post.text)
@@ -183,24 +192,8 @@ export async function ingestFlash(
   await bumpUsage(day, (row) => {
     if (!row.users.includes(author.id)) row.users.push(author.id)
   })
-  const ack = await deliverReply({
-    client,
-    mentionId: post.id,
-    text: v2 ? renderReply(r0, post.id, { handle, url: takeUrl(job.id), lens, lenses: job.cachedText.lenses ?? null }) : templateR0(handle, takeUrl(job.id)),
-    handle,
-    now,
-    receivedAt: job.receivedAt,
-    attempts: 0,
-    nextReplyAt: null,
-  })
-  if (ack.id) job.ackReplyPostId = ack.id
-  else {
-    job.cachedText.ackAttempts = ack.attempts
-    job.cachedText.ackNextAt = ack.nextReplyAt
-    if (ack.error) job.cachedText.ackError = ack.error
-  }
-  await saveFlash(job)
-  return { queued: true, replied: Boolean(ack.id) }
+  // No acknowledgement reply (Ziying, 2026-12-07): the ready reply, or one failure reply, is the only reply.
+  return { queued: true, replied: false }
 }
 
 export async function sendTemplate(
@@ -221,7 +214,18 @@ export async function sendTemplate(
     console.info(`Dry-run reply ${template} to ${postId}: ${outbound}`)
     return true
   }
-  await client.replyTo(postId, outbound)
+  if (!(await claimReply(postId, template ?? "notice"))) {
+    console.info(`Mention ${postId} already has its reply. Held template ${template}.`)
+    return false
+  }
+  try {
+    const reply = await client.replyTo(postId, outbound)
+    await confirmReply(postId, reply.id)
+  } catch (error) {
+    // Same rule as deliverReply: free the claim only when X answered with an error status.
+    if (replyErrorStatus(error) !== null) await releaseReply(postId)
+    throw error
+  }
   await bumpUsage(day, (row) => {
     row.replies += 1
   })
@@ -332,7 +336,7 @@ async function handleStackCommand(
     const sent = await sendTemplate(
       client,
       post.id,
-      renderReply("mix_empty", post.id, { handle, url: howItWorksUrl() }),
+      renderReply("mix_empty", post.id, { handle }),
       "mxe",
       day,
       handle,
@@ -409,30 +413,14 @@ async function handleStackCommand(
   }
   const inserted = await insertFlash(job)
   if (!inserted) return { queued: false, replied: false }
-  const ack = await deliverReply({
-    client,
-    mentionId: post.id,
-    text: renderReply(r0, post.id, { handle, url: takeUrl(job.id), n: stories.length, lens, lenses: job.cachedText.lenses ?? null }),
-    handle,
-    now,
-    receivedAt: job.receivedAt,
-    attempts: 0,
-    nextReplyAt: null,
-  })
-  if (ack.id) job.ackReplyPostId = ack.id
-  else {
-    job.cachedText.ackAttempts = ack.attempts
-    job.cachedText.ackNextAt = ack.nextReplyAt
-    if (ack.error) job.cachedText.ackError = ack.error
-  }
-  await saveFlash(job)
-  return { queued: true, replied: Boolean(ack.id) }
+  // No acknowledgement reply: the ready reply is the only reply.
+  return { queued: true, replied: false }
 }
 
 function bareHowtoText(mentionId: string, handle: string): string {
   return atInteractionV2Enabled()
-    ? renderReply("bare_howto", mentionId, { handle, url: howItWorksUrl() })
-    : templateT2(handle, howItWorksUrl())
+    ? renderReply("bare_howto", mentionId, { handle })
+    : templateT2(handle)
 }
 
 async function bareHowTo(
@@ -566,4 +554,42 @@ function lensesFor(lens: Lens | null, intent: IntentResult | null | undefined): 
   const list = (intent?.lenses ?? []).filter((l) => l)
   if (lens && !list.includes(lens)) list.unshift(lens)
   return list.slice(0, 2)
+}
+
+/**
+ * Explicit requests only (Ziying, 2026-12-07). When someone replies to one of our posts, X fills in
+ * @HypeCastAI at the start for them, so such a reply is part of a conversation with us, not a new
+ * request. Skipped silently, also when they typed @HypeCastAI again: we cannot tell the two apart.
+ * Quotes and replies under someone else's post still count, because there the @HypeCastAI was typed.
+ */
+export async function repliesToOurPost(post: XPost, client: XClient): Promise<boolean> {
+  const replied = post.referencedTweets?.find((ref) => ref.type === "replied_to")
+  if (!replied) return false
+  const parent = await client.getPost(replied.id)
+  const posts = billedPosts(client, parent ? 1 : 0)
+  await bumpUsage(pacificDay(new Date()), (usage) => {
+    usage.reads += posts
+  })
+  if (!parent) return false
+  const bot = process.env.X_BOT_USER_ID?.trim()
+  if (bot && parent.authorId === bot) return true
+  return Boolean(parent.author?.username && parent.author.username.toLowerCase() === botHandle())
+}
+
+export async function quotesOurPost(post: XPost, client: XClient): Promise<boolean> {
+  const quoted = post.referencedTweets?.find((ref) => ref.type === "quoted")
+  if (!quoted) return false
+  const target = await client.getPost(quoted.id)
+  const posts = billedPosts(client, target ? 1 : 0)
+  await bumpUsage(pacificDay(new Date()), (usage) => {
+    usage.reads += posts
+  })
+  if (!target) return false
+  const bot = process.env.X_BOT_USER_ID?.trim()
+  if (bot && target.authorId === bot) return true
+  return Boolean(target.author?.username && target.author.username.toLowerCase() === botHandle())
+}
+
+function botHandle(): string {
+  return (process.env.X_BOT_USERNAME?.trim() || "hypecastai").replace(/^@/, "").toLowerCase()
 }

@@ -25,19 +25,15 @@ import { allResearchSources, researchStories, sourceLabelFor, type EpisodeSource
 import { ensureShowSignoff } from "@/lib/flash/show"
 import type { Lens } from "@/lib/flash/angle"
 import { storeMixCover } from "@/lib/flash/mix-cover"
-import { atInteractionV2Enabled } from "@/lib/flash/flags"
-import { renderReply, r0ForAngle } from "@/lib/flash/reply-templates"
 import { stackStore } from "@/lib/flash/stack"
 import { bumpUsage, claimFlash, listFlashes, saveFlash, usageFor } from "@/lib/flash/store"
 import {
-  readyTakeUrl,
   takeUrl,
-  templateR0,
-  templateR1,
-  templateR1Text,
   templateT4,
   type FailReason,
 } from "@/lib/flash/templates"
+import { takeawayFor } from "@/lib/flash/takeaway"
+import { SIGNATURE, twitterLength } from "@/lib/flash/templates"
 import type { CachedPost, FlashJob } from "@/lib/flash/types"
 import { writeEpisodeAudio } from "@/lib/jobs/store"
 import { uploadEpisodeAudio } from "@/lib/supabase"
@@ -59,7 +55,6 @@ export async function runFlashWorker(options: { client?: XClient; now?: Date; jo
   const job = options.job ?? (await claimFlash(now))
   if (!job) return deliverHeld(client, now)
   markStage(job, "claimed")
-  await ensureAck(job, client, now)
   const voicing = voiceInProgress(job)
   if (timedOut(job, now) && !voicing) {
     await timeoutJob(job, client, now)
@@ -102,35 +97,6 @@ export async function runFlashWorker(options: { client?: XClient; now?: Date; jo
     return job
   }
 }
-
-async function ensureAck(job: FlashJob, client: XClient, now: Date): Promise<void> {
-  if (job.cachedText.origin === "web") return
-  if (job.ackReplyPostId || (job.cachedText.ackAttempts ?? 0) >= 3) return
-  if (await stopped(job)) return
-  const sent = await deliverReply({
-    client,
-    mentionId: job.mentionId,
-    text: ackTextFor(job),
-    handle: job.handle,
-    now,
-    receivedAt: job.receivedAt,
-    attempts: job.cachedText.ackAttempts ?? 0,
-    nextReplyAt: job.cachedText.ackNextAt ?? null,
-  })
-  job.cachedText.ackAttempts = sent.attempts
-  if (sent.error) job.cachedText.ackError = sent.error
-  if (sent.id) {
-    job.ackReplyPostId = sent.id
-    job.cachedText.ackNextAt = null
-  } else if (sent.gaveUp) {
-    job.cachedText.ackAttempts = 3
-    job.cachedText.ackNextAt = null
-  } else {
-    job.cachedText.ackNextAt = sent.nextReplyAt
-  }
-  await saveFlash(job)
-}
-
 
 /** Skip the pre-research conversation search when research will do a tighter, ranked read of the same thread. Saves 10 billed posts per thread (X search min max_results is 10). */
 function skipEarlyConversationSearch(): boolean {
@@ -428,26 +394,6 @@ async function shipText(job: FlashJob, client: XClient, now: Date): Promise<void
   await markReady(job, client, now)
 }
 
-async function sendReady(job: FlashJob, client: XClient, now: Date): Promise<void> {
-  if (job.readyReplyPostId || job.cachedText.suppressReady || job.cachedText.origin === "web") return
-  if (await stopped(job)) {
-    job.cachedText.suppressReady = true
-    await saveFlash(job)
-    return
-  }
-  if (!secondReplyAllowed()) {
-    job.cachedText.suppressReady = true
-    await saveFlash(job)
-    return
-  }
-  const url = readyTakeUrl(job.id)
-  const nth = await takeNumber(job)
-  const text = job.cachedText.transcriptOnly
-    ? templateR1Text(job.handle, url)
-    : readyTextFor(job, url, nth)
-  await rememberSecond(job, client, now, text)
-}
-
 async function finishSkipped(job: FlashJob, client: XClient, now: Date, reason: FailReason): Promise<void> {
   job.status = "skipped"
   job.template = "t4"
@@ -474,18 +420,47 @@ async function timeoutJob(job: FlashJob, client: XClient, now: Date): Promise<vo
   await finishFailed(job, client, now, "timeout")
 }
 
-async function sendNotice(job: FlashJob, client: XClient, now: Date, reason: FailReason): Promise<void> {
-  if (job.readyReplyPostId || job.cachedText.origin === "web") return
+async function sendReady(job: FlashJob, client: XClient, now: Date): Promise<void> {
+  if (alreadyAnswered(job) || job.cachedText.origin === "web") return
   if (await stopped(job)) {
     job.cachedText.suppressReady = true
     await saveFlash(job)
     return
   }
-  const text = templateT4(job.handle, reason, takeUrl(job.id))
-  await rememberSecond(job, client, now, text)
+  if (!secondReplyAllowed()) {
+    job.cachedText.suppressReady = true
+    await saveFlash(job)
+    return
+  }
+  const url = takeUrl(job.id)
+  const text = job.cachedText.transcriptOnly ? transcriptOnlyReply(job, url) : readyReply(job, url)
+  await rememberSecond(job, client, now, text, "ready")
 }
 
-async function rememberSecond(job: FlashJob, client: XClient, now: Date, text: string): Promise<void> {
+/** A reply already went out for this mention (ready or ack from before 2026-12-07), or replies are suppressed. */
+function alreadyAnswered(job: FlashJob): boolean {
+  return Boolean(job.readyReplyPostId || job.ackReplyPostId || job.cachedText.suppressReady)
+}
+
+async function sendNotice(job: FlashJob, client: XClient, now: Date, reason: FailReason): Promise<void> {
+  if (alreadyAnswered(job) || job.cachedText.origin === "web") return
+  if (await stopped(job)) {
+    job.cachedText.suppressReady = true
+    await saveFlash(job)
+    return
+  }
+  const text = templateT4(job.handle, reason)
+  await rememberSecond(job, client, now, text, "failure")
+}
+
+async function rememberSecond(job: FlashJob, client: XClient, now: Date, text: string, kind: "ready" | "failure"): Promise<void> {
+  // Jobs from before the one-reply rule may have an ack reply. Never answer those again, also through the
+  // old fallback that posted under our own ack.
+  if (job.ackReplyPostId) {
+    job.cachedText.suppressReady = true
+    await saveFlash(job)
+    return
+  }
   const sent = await deliverReply({
     client,
     mentionId: job.mentionId,
@@ -495,13 +470,11 @@ async function rememberSecond(job: FlashJob, client: XClient, now: Date, text: s
     receivedAt: job.receivedAt,
     attempts: job.cachedText.readyAttempts ?? 0,
     nextReplyAt: job.cachedText.readyNextAt ?? null,
-    // X's self-serve API refuses a second reply to someone else's mention with a 403. A reply under
-    // our own first reply (same thread) is always allowed, so fall back to that.
-    fallbackReplyTo: job.ackReplyPostId,
     maxAttempts: 6,
+    kind,
   })
   job.cachedText.readyAttempts = sent.attempts
-  if (sent.error) job.cachedText.readyError = sent.error
+  if (sent.error && !sent.alreadyReplied) job.cachedText.readyError = sent.error
   if (sent.id) {
     job.readyReplyPostId = sent.id
     job.repliedAt = now.toISOString()
@@ -511,7 +484,11 @@ async function rememberSecond(job: FlashJob, client: XClient, now: Date, text: s
   } else if (sent.gaveUp) {
     job.cachedText.suppressReady = true
     job.cachedText.readyNextAt = null
-    job.error = `Ready reply not posted: ${sent.error ?? "gave up"}`.slice(0, 300)
+    if (sent.alreadyReplied) {
+      job.error = "No reply posted: this mention already has its one reply."
+    } else {
+      job.error = `Ready reply not posted: ${sent.error ?? "gave up"}`.slice(0, 300)
+    }
   } else {
     job.cachedText.readyNextAt = sent.nextReplyAt
   }
@@ -520,7 +497,7 @@ async function rememberSecond(job: FlashJob, client: XClient, now: Date, text: s
 
 async function deliverHeld(client: XClient, now: Date): Promise<FlashJob | null> {
   const held = (await listFlashes()).find(
-    (job) => job.cachedText.origin !== "web" && !job.readyReplyPostId && !job.cachedText.suppressReady && needsSecond(job),
+    (job) => job.cachedText.origin !== "web" && !alreadyAnswered(job) && needsSecond(job),
   )
   if (!held) return null
   if (held.template === "t4" && held.cachedText.reason) {
@@ -542,33 +519,37 @@ async function stopped(job: FlashJob): Promise<boolean> {
   return Boolean(user?.unsubscribedAt)
 }
 
-async function takeNumber(job: FlashJob): Promise<number> {
-  const day = pacificDay(new Date(job.receivedAt))
-  const mine = (await listFlashes())
-    .filter((item) => item.xUserId === job.xUserId && pacificDay(new Date(item.receivedAt)) === day && counts(item))
-    .sort((a, b) => a.receivedAt.localeCompare(b.receivedAt))
-  const index = mine.findIndex((item) => item.id === job.id)
-  return index < 0 ? 1 : index + 1
+/**
+ * The one ready reply (Ziying, 2026-12-07): a one-line takeaway from the episode about the original
+ * post, then the episode link. At most one link, no "?r=" parameter, no generic "here's your podcast".
+ *
+ *   @alice AI tools now let someone with no 3D experience turn a drawing into an animated game model.
+ *   https://hypecast-zeta.vercel.app/e/<id>
+ *   Automated · built by @ziying_qi
+ */
+export function readyReply(job: FlashJob, url = takeUrl(job.id)): string {
+  const takeaway = takeawayFor(job, 200) ?? fallbackTakeaway(job)
+  return fitReply(`@${job.handle} ${takeaway}`, url)
 }
 
-function counts(job: FlashJob): boolean {
-  if (job.template === "t2" || job.template === "t3" || job.template === "t4") return false
-  if (job.status === "failed" || job.status === "skipped") return false
-  return true
+function transcriptOnlyReply(job: FlashJob, url: string): string {
+  const takeaway = takeawayFor(job, 170) ?? fallbackTakeaway(job)
+  return fitReply(`@${job.handle} ${takeaway} (Text version; the audio didn't land.)`, url)
 }
 
-function readyTextFor(job: FlashJob, url: string, nth: number): string {
-  const cache = job.cachedText
-  if (!atInteractionV2Enabled()) return templateR1(job.handle, url, nth)
-  const seconds = cache.durationSeconds ?? 0
-  const min = Math.max(1, Math.round(seconds / 60))
-  const third = nth === 3
-  if (cache.kind === "mix") {
-    const n = (cache.mixStories ?? []).filter((story) => !story.unreadable).length || 1
-    return renderReply("ready_mix", job.mentionId, { handle: job.handle, url, n, min, third, lenses: cache.lenses ?? null })
+function fallbackTakeaway(job: FlashJob): string {
+  const title = job.cachedText.script?.title?.trim()
+  return title ? `Your take on this post: ${title}` : "Your take on this post is ready to listen to."
+}
+
+/** Leading line, episode link, disclosure. Shrinks the leading line if X's 280-unit limit is exceeded. */
+function fitReply(lead: string, url: string): string {
+  let text = `${lead}\n${url}\n${SIGNATURE}`
+  while (twitterLength(text) > 280 && lead.length > 20) {
+    lead = `${lead.replace(/[\s.,;:!?…]+$/, "").replace(/\s+\S*$/, "")}…`
+    text = `${lead}\n${url}\n${SIGNATURE}`
   }
-  if (cache.lens) return renderReply("ready_angle", job.mentionId, { handle: job.handle, url, min, lens: cache.lens, third, lenses: cache.lenses ?? null })
-  return renderReply("ready", job.mentionId, { handle: job.handle, url, min, third })
+  return text
 }
 
 function timedOut(job: FlashJob, now: Date): boolean {
@@ -591,27 +572,6 @@ function threadBlocks(job: FlashJob): Array<Array<{ id: string; url: string; aut
   const blocks = [first.map(asSource)]
   for (const extra of job.cachedText.extraThreads ?? []) blocks.push([extra.root, ...extra.replies].map(asSource))
   return blocks.filter((block) => block.length)
-}
-
-/** R0 text: the fixed template chosen at ingest, recomputed if the row predates it. */
-function ackTextFor(job: FlashJob): string {
-  const cache = job.cachedText
-  if (!atInteractionV2Enabled()) return templateR0(job.handle, takeUrl(job.id))
-  if (cache.kind === "mix") {
-    const n = (cache.mixStories ?? []).length
-    const id = cache.r0 ?? (cache.lens ? "mix_started_angle" : "mix_started")
-    return renderReply(id, job.mentionId, { handle: job.handle, url: takeUrl(job.id), n, lens: cache.lens ?? null, lenses: cache.lenses ?? null })
-  }
-  const id =
-    cache.r0 ??
-    r0ForAngle(
-      cache.angleFallback
-        ? { status: "fallback" }
-        : cache.lens
-          ? { status: "lens", lens: cache.lens }
-          : { status: "none" },
-    )
-  return renderReply(id, job.mentionId, { handle: job.handle, url: takeUrl(job.id), lens: cache.lens ?? null, lenses: cache.lenses ?? null })
 }
 
 /**

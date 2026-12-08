@@ -1,4 +1,5 @@
 import { pacificDay, readyReplyEnabled, repliesEnabled, replyCap } from "@/lib/flash/limits"
+import { claimReply, confirmReply, releaseReply } from "@/lib/flash/reply-ledger"
 import { bumpUsage, usageFor } from "@/lib/flash/store"
 import { textForXReply } from "@/lib/flash/templates"
 import type { XClient } from "@/lib/x/types"
@@ -32,6 +33,8 @@ export interface ReplyAttempt {
   attempts: number
   nextReplyAt: string | null
   gaveUp: boolean
+  /** True when this mention already has its one reply (ledger claim refused). Nothing was posted. */
+  alreadyReplied?: boolean
 }
 
 /**
@@ -56,6 +59,8 @@ export async function deliverReply(options: {
   fallbackReplyTo?: string | null
   /** Total attempts for transient errors (429, 5xx, timeouts). Default 3. */
   maxAttempts?: number
+  /** Ledger label for this mention's single reply ("ready", "failure", ...). */
+  kind?: string
 }): Promise<ReplyAttempt> {
   const { client, mentionId, text, handle, now, receivedAt } = options
   const maxAttempts = Math.max(1, options.maxAttempts ?? 3)
@@ -76,9 +81,15 @@ export async function deliverReply(options: {
     console.info(`Dry-run reply to ${mentionId}: ${outbound}`)
     return { id: "dry-run", attempts, nextReplyAt: null, gaveUp: false }
   }
+  // One reply per mention, enforced in the database before anything is posted.
+  if (!(await claimReply(mentionId, options.kind ?? "reply"))) {
+    console.info(`Mention ${mentionId} already has its reply. Not posting again.`)
+    return { id: null, attempts, nextReplyAt: null, gaveUp: true, alreadyReplied: true, error: "Mention already has its one reply." }
+  }
   let lastError: unknown
   try {
     const reply = await client.replyTo(mentionId, outbound)
+    await confirmReply(mentionId, reply.id)
     await bumpUsage(day, (row) => {
       row.replies += 1
     })
@@ -92,6 +103,7 @@ export async function deliverReply(options: {
   if (permanent && options.fallbackReplyTo && options.fallbackReplyTo !== mentionId) {
     try {
       const reply = await client.replyTo(options.fallbackReplyTo, outbound)
+      await confirmReply(mentionId, reply.id)
       await bumpUsage(day, (row) => {
         row.replies += 1
       })
@@ -105,10 +117,16 @@ export async function deliverReply(options: {
   const error = describeReplyError(lastError)
   // A refusal (403 and friends) will not change on retry: give up now instead of burning attempts.
   if (permanent || attempts >= maxAttempts) return { id: null, attempts: Math.max(attempts, permanent ? maxAttempts : attempts), nextReplyAt: null, gaveUp: true, error }
+  // Retry later only when X clearly answered with an error status (429, 5xx): nothing was posted, so the
+  // claim is freed. A timeout or network error may hide a posted reply, so the claim stays and this
+  // mention is never replied to again.
+  if (status === null) return { id: null, attempts, nextReplyAt: null, gaveUp: true, error }
+  await releaseReply(mentionId)
   const wait = BACKOFF_MS[Math.min(attempts - 1, BACKOFF_MS.length - 1)] ?? 300_000
   return { id: null, attempts, nextReplyAt: new Date(now.getTime() + wait).toISOString(), gaveUp: false, error }
 }
 
+/** The ready (or failure) reply is the only reply. Kept for the READY_REPLY_ENABLED kill switch. */
 export function secondReplyAllowed(): boolean {
   return readyReplyEnabled()
 }

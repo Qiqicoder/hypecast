@@ -252,7 +252,8 @@ test("ingest: natural-language save/mix/remove routed by mocked classifier; fall
     const jobs = await listFlashes()
     const takes = jobs.filter((j) => j.xUserId === author.id && j.template === null)
     assert.equal(takes.length, 1, "only the low-confidence remove became a take_now")
-    assert.match(replies.filter((r) => r.to === "m-nl-2").at(-1)!.text, /^(On it|Got it)\./)
+    // 2026-12-07: no acknowledgement reply for a take.
+    assert.equal(replies.filter((r) => r.to === "m-nl-2").length, 0)
   } finally {
     setIntentClassifier(undefined)
   }

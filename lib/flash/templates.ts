@@ -10,7 +10,7 @@ const REASONS: Record<FailReason, string> = {
   timeout: "This one took too long, so we stopped.",
 }
 
-const SIGNATURE = "Automated · built by @ziying_qi"
+export const SIGNATURE = "Automated · built by @ziying_qi"
 
 export function twitterLength(text: string): number {
   const urls = text.match(/https?:\/\/[^\s]+/g) ?? []
@@ -57,16 +57,18 @@ export function templateR1Text(handle: string, url: string): string {
   return `@${handle} Ready. The take is up - text first, audio didn't land.\nThe take: ${url}\n${SIGNATURE}`
 }
 
-export function templateT2(handle: string, url: string): string {
-  return `@${handle} Almost — reply to or quote a thread with @HypeCastAI. Just tell me in your own words what you want: a take now, save for later, or mix what you've saved.\nHow it works: ${url}\n${SIGNATURE}`
+/** No link: one link per reply at most, and a how-to needs none (Ziying, 2026-12-07). */
+export function templateT2(handle: string, _url?: string): string {
+  return `@${handle} Almost — reply to or quote a thread with @HypeCastAI. Just tell me in your own words what you want: a take now, save for later, or mix what you've saved.\n${SIGNATURE}`
 }
 
 export function templateT3(handle: string, url: string): string {
-  return `@${handle} That's your 3 takes for today. They reset at midnight PT — come back then and we'll go again.\nYour page: ${url}\n${SIGNATURE}`
+  return `@${handle} That's your 3 takes for today. They reset at midnight PT — come back then and we'll go again.\n${SIGNATURE}`
 }
 
-export function templateT4(handle: string, reason: FailReason, url: string): string {
-  return `@${handle} ${REASONS[reason]} It doesn't count toward your 3 today.\n${url}\n${SIGNATURE}`
+/** The single failure reply. No link (Ziying, 2026-12-07). `_url` is ignored and kept for old callers. */
+export function templateT4(handle: string, reason: FailReason, _url?: string): string {
+  return `@${handle} ${REASONS[reason]} It doesn't count toward your 3 today.\n${SIGNATURE}`
 }
 
 export function templateD1(handle: string, url: string): string {
@@ -74,7 +76,7 @@ export function templateD1(handle: string, url: string): string {
 }
 
 export function templateS1(handle: string, url: string): string {
-  return `@${handle} Stopped. I won't reply to you again. Your page stays up: ${url}\n${SIGNATURE}`
+  return `@${handle} Stopped. I won't reply to you again.\n${SIGNATURE}`
 }
 
 export function reasonText(reason: FailReason): string {
