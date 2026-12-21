@@ -108,7 +108,7 @@ User access tokens expire in about two hours. Before expiry, and once after a 40
 
 Both routes accept GET and POST.
 
-- `/api/cron/poll-mentions` every minute. Each run also rechecks every 15 seconds for about 45 seconds, and starts the worker as soon as it inserts a take.
+- `/api/cron/poll-mentions` every minute. Each run does a single poll pass and starts the worker as soon as it inserts a take.
 - `/api/cron/flash-worker` every minute
 - `/api/cron/daily-episodes` once a day, only if `DAILY_PERSONAL_ENABLED=true`
 

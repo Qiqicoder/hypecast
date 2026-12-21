@@ -157,7 +157,7 @@ Counts reset at midnight America/Los_Angeles.
 
 ### Mention take: poll → flash worker → `/e` page
 
-1. **`/api/cron/poll-mentions`** (about every minute, GET or POST). Auth is `cronAuthorized`. Each run dwells about 45 seconds and rechecks every 15 seconds. `lib/x/poll.ts` reads new mentions, applies skip rules (not a reply, too young, no avatar, duplicate, quota, pause), and `lib/flash/ingest.ts` inserts a take when it should.
+1. **`/api/cron/poll-mentions`** (about every minute, GET or POST). Auth is `cronAuthorized`. Each run does a single poll pass and returns immediately (the 45-second dwell loop was removed to cut Vercel Fluid compute). `lib/x/poll.ts` reads new mentions, applies skip rules (not a reply, too young, no avatar, duplicate, quota, pause), and `lib/flash/ingest.ts` inserts a take when it should.
 2. If a pass queues at least one take, the route kicks **`/api/cron/flash-worker`**. The worker also runs on its own cron schedule. `lib/flash/worker.ts` claims one job, writes the script, synthesizes audio when the daily voice cap allows, and stores the take.
 3. As soon as the take exists, an **ack reply (R0)** links to `/e/<id>`. That page (`app/e/[id]/page.tsx`, data from `/api/e/[id]`) shows queue/status first and becomes the player when ready. A **ready reply (R1)** is sent when speech (or a transcript-only fallback) is done, unless `READY_REPLY_ENABLED=false`. `/u/<handle>/f/<id>` redirects to the take page.
 4. Replies go through `lib/flash/replies.ts` and the caps in `lib/flash/limits.ts`. `X_REPLIES_ENABLED=false` logs and does not post. Failed, protected, deleted, or non-English threads get one reply and do not use a take.

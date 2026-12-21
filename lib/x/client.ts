@@ -80,7 +80,7 @@ interface RawUser {
   protected?: boolean
 }
 
-/** Mentions timeline is billed per post returned. The 1-minute cron (3 passes / 45s dwell) almost always sees 0–few new mentions when since_id is set. Page size 10 (endpoint min 5, max 100); still paginate on a burst so older mentions in the window are not skipped when since_id advances to the newest id. */
+/** Mentions timeline is billed per post returned. The 1-minute cron almost always sees 0–few new mentions when since_id is set. Page size 10 (endpoint min 5, max 100); still paginate on a burst so older mentions in the window are not skipped when since_id advances to the newest id. */
 export const MENTIONS_PAGE_SIZE = 10
 export const MENTIONS_MAX_PAGES = 3
 

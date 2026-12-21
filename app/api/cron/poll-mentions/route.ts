@@ -6,9 +6,6 @@ export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 export const maxDuration = 60
 
-const TICK_MS = 15_000
-const DWELL_MS = 45_000
-
 export async function GET(request: Request) {
   return run(request)
 }
@@ -21,18 +18,11 @@ async function run(request: Request) {
   if (!cronAuthorized(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
-  const started = Date.now()
   kicked = false
-  const passes = []
   try {
-    while (true) {
-      const result = await pollMentions()
-      passes.push(result)
-      if (result.queued > 0) kickWorker(new URL(request.url).origin)
-      if (Date.now() - started + TICK_MS > DWELL_MS) break
-      await new Promise((resolve) => setTimeout(resolve, TICK_MS))
-    }
-    return NextResponse.json({ passes: passes.length, last: passes[passes.length - 1] ?? null })
+    const result = await pollMentions()
+    if (result.queued > 0) kickWorker(new URL(request.url).origin)
+    return NextResponse.json({ passes: 1, last: result })
   } catch (error) {
     const message = error instanceof Error ? error.message : "Poll failed."
     return NextResponse.json({ error: message }, { status: 500 })
